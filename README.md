@@ -14,7 +14,7 @@
 
 **Scan any live website directly in the browser or audit any codebase locally across 18 deterministic SEO, GEO/AEO (`llms.txt`), AI-Bot X-Ray, Schema.org, and CRO rules — generating 12 deploy-ready marketing assets in under a second.**
 
-[**Live Web URL Scanner & Studio**](https://codesphere-u.github.io/growthpilot/) • [Getting Started](docs/GETTING_STARTED.md) • [Quick Start](#quick-start-by-persona) • [Enterprise & Hosting](#enterprise-features--cloud-hosting-v150) • [GitHub Marketplace Action](#4-cicd--github-marketplace-action-sarif--job-summary) • [MCP & Agents](docs/MCP_AND_AGENTS.md) • [Architecture](docs/ARCHITECTURE.md)
+[**Live Web URL Scanner (Vercel)**](https://growthpilot-tau-mauve.vercel.app) • [**Static Mirror (GitHub Pages)**](https://codesphere-u.github.io/growthpilot/) • [Getting Started](docs/GETTING_STARTED.md) • [Quick Start](#quick-start-by-persona) • [Enterprise & Hosting](#enterprise-features--cloud-hosting-v150) • [GitHub Marketplace Action](#4-cicd--github-marketplace-action-sarif--job-summary) • [MCP & Agents](docs/MCP_AND_AGENTS.md) • [Architecture](docs/ARCHITECTURE.md)
 
 </div>
 

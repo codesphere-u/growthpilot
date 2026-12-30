@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
   "outputDirectory": "website",
   "cleanUrls": false,
   "rewrites": [
@@ -9,7 +10,8 @@
   ],
   "functions": {
     "api/audit.py": {
-      "maxDuration": 30
+      "maxDuration": 30,
+      "includeFiles": "skills/growthpilot/scripts/growthpilot.py"
     }
   }
 }
