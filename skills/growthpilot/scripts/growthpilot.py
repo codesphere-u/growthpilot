@@ -16,22 +16,28 @@ Zero-dependency Python 3.10+ marketing & growth engine that:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import dataclasses
 import html
+import ipaddress
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
 from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Literal
 
-VERSION = "1.4.4"
+VERSION = "1.5.0"
 
 Severity = Literal["critical", "high", "medium", "low"]
 SEVERITY_ORDER: dict[str, int] = {"none": 99, "low": 1, "medium": 2, "high": 3, "critical": 4}
@@ -158,6 +164,12 @@ class ProjectProfile:
     schema_types_found: list[str] = dataclasses.field(default_factory=list)
     http_status: int = 0
     final_url: str = ""
+    crawl_delay_s: float = 0.0
+    ai_bots_allowed: list[str] = dataclasses.field(default_factory=list)
+    ssr_excerpt: str = ""
+    ssr_unmounted_faqs: int = 0
+    avg_latency_ms: int = 0
+    broken_routes: list[str] = dataclasses.field(default_factory=list)
 
 
 RULE_DEFINITIONS: dict[str, tuple[str, Severity, str, str, int]] = {
@@ -304,6 +316,96 @@ def _is_unsafe_broad_root(target: Path) -> bool:
     return resolved == resolved.parent or resolved == Path.home().resolve()
 
 
+def _is_private_or_reserved_ip(ip_str: str) -> bool:
+    """Return True if an IPv4/IPv6 address is loopback, private, link-local, or reserved."""
+    try:
+        addr = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return True
+    return bool(
+        addr.is_private
+        or addr.is_loopback
+        or addr.is_link_local
+        or addr.is_multicast
+        or addr.is_reserved
+        or addr.is_unspecified
+    )
+
+
+def _validate_public_url(url: str, allow_private_net: bool = False) -> None:
+    """Enforce HTTP(S) scheme and SSRF protection against private/link-local/metadata IPs."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme.lower() not in {"http", "https"}:
+        raise ValueError(f"Unsupported URL scheme `{parsed.scheme}` (only http/https allowed)")
+    host = parsed.hostname
+    if not host:
+        raise ValueError(f"URL is missing a hostname: {url}")
+    if allow_private_net:
+        return
+    lower_host = host.lower().rstrip(".")
+    if lower_host in {"localhost", "metadata.google.internal"} or lower_host.endswith((".local", ".internal")):
+        raise ValueError(f"Blocked private/internal host `{host}` (pass --allow-private-net for local dev)")
+    try:
+        ipaddress.ip_address(host)
+        if _is_private_or_reserved_ip(host):
+            raise ValueError(f"Blocked private/reserved IP `{host}` (pass --allow-private-net for local dev)")
+        return
+    except ValueError as ip_err:
+        if "Blocked private" in str(ip_err):
+            raise
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+    except OSError:
+        return
+    for info in infos:
+        sockaddr = info[4]
+        if sockaddr and _is_private_or_reserved_ip(str(sockaddr[0])):
+            raise ValueError(
+                f"Blocked SSRF target `{host}` resolving to private/reserved IP `{sockaddr[0]}` "
+                "(pass --allow-private-net for local dev)"
+            )
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Redirect handler that re-validates every redirect hop against SSRF rules."""
+
+    def __init__(self, allow_private_net: bool = False) -> None:
+        super().__init__()
+        self._allow_private_net = allow_private_net
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: Any,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        _validate_public_url(newurl, allow_private_net=self._allow_private_net)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _build_http_opener(allow_private_net: bool = False) -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(_SafeRedirectHandler(allow_private_net=allow_private_net))
+
+
+def load_enterprise_config(config_path: Path | None = None, target_dir: Path | None = None) -> dict[str, Any]:
+    """Load optional growthpilot.config.json for enterprise governance and white-label branding."""
+    candidate: Path | None = config_path
+    if candidate is None and target_dir is not None and target_dir.is_dir():
+        auto_cfg = target_dir / "growthpilot.config.json"
+        if auto_cfg.is_file():
+            candidate = auto_cfg
+    if candidate is None or not candidate.is_file():
+        return {}
+    try:
+        raw = json.loads(candidate.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
 def _clean_line(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
@@ -375,7 +477,7 @@ def analyze_copy_cro(
                 f"via Mobile Money only when both sides confirm the work is complete{cta_dest}."
             ),
             "direct_metric_hero": (
-                f"Hire verified help or find paid local gigs in minutes with {product_name} — 100% escrow-protected "
+                f"Hire verified help or find paid local gigs in minutes with {product_name}: 100% escrow-protected "
                 f"payments, live map matching, and instant Mobile Money payouts."
             ),
         }
@@ -390,7 +492,7 @@ def analyze_copy_cro(
                 f"with tracked delivery and a 30-day satisfaction guarantee."
             ),
             "direct_metric_hero": (
-                f"Shop {product_name} with confidence — fast dispatch, verified quality, and 30-second one-click checkout."
+                f"Shop {product_name} with confidence: fast dispatch, verified quality, and 30-second one-click checkout."
             ),
         }
     elif archetype == "b2b_saas":
@@ -404,21 +506,21 @@ def analyze_copy_cro(
                 f"without engineering bottlenecks or long onboarding calls."
             ),
             "direct_metric_hero": (
-                f"Save 10+ hours every week with {product_name} — start free in 60 seconds, zero credit card required."
+                f"Save 10+ hours every week with {product_name}. Start free in 60 seconds, zero credit card required."
             ),
         }
     else:
         rewrites = {
             "pas_framework": (
                 f"Stop losing hours to manual workflows. {product_name} automates the entire pipeline "
-                f"in under 60 seconds with zero configuration—try it free in one command."
+                f"in under 60 seconds with zero configuration. Try it free in one command."
             ),
             "jtbd_framework": (
                 f"{product_name}: The deterministic engine for teams that need production-ready results "
-                f"in minutes instead of weeks—zero external dependencies, 100% verifiable."
+                f"in minutes instead of weeks, with zero external dependencies and 100% verifiable checks."
             ),
             "direct_metric_hero": (
-                f"Ship faster with {product_name} — cut setup time by 90%, verify every check locally, "
+                f"Ship faster with {product_name}: cut setup time by 90%, verify every check locally, "
                 f"and go live in 1 command."
             ),
         }
@@ -721,7 +823,59 @@ def _scan_html_signals(raw_html: str, profile: ProjectProfile, is_root: bool = T
             profile.slop_words_found.append(w)
 
 
-def scan_live_url(url: str, site_url_override: str | None = None) -> ProjectProfile:
+def _extract_ssr_visible_excerpt(raw_html: str, max_chars: int = 1200) -> str:
+    """Extract clean visible text as seen by non-JS AI crawlers (GPTBot / ClaudeBot / PerplexityBot)."""
+    cleaned = re.sub(r"<(script|style|noscript|svg)\b[^>]*>.*?</\1>", " ", raw_html, flags=re.IGNORECASE | re.DOTALL)
+    body_m = re.search(r"<body\b[^>]*>(.*?)</body>", cleaned, flags=re.IGNORECASE | re.DOTALL)
+    target_html = body_m.group(1) if body_m else cleaned
+    text = _strip_tags(target_html)
+    return text[:max_chars]
+
+
+def _parse_robots_directives(robots_txt: str) -> tuple[float, list[str]]:
+    """Parse Crawl-delay and allowed AI bots from robots.txt."""
+    crawl_delay = 0.0
+    delay_m = re.search(r"(?im)^\s*crawl-delay\s*:\s*([0-9]+(?:\.[0-9]+)?)", robots_txt)
+    if delay_m:
+        try:
+            crawl_delay = min(5.0, max(0.0, float(delay_m.group(1))))
+        except ValueError:
+            crawl_delay = 0.0
+
+    allowed_bots: list[str] = []
+    blocks = re.split(r"\n\s*\n", robots_txt)
+    wildcard_blocked = False
+    bot_states: dict[str, str] = {}
+
+    for block in blocks:
+        agents = re.findall(r"(?im)^\s*user-agent\s*:\s*(\S+)", block)
+        disallows = [m.strip() for m in re.findall(r"(?im)^\s*disallow\s*:\s*(.*)$", block)]
+        allows = [m.strip() for m in re.findall(r"(?im)^\s*allow\s*:\s*(.*)$", block)]
+        is_root_blocked = "/" in disallows and "/" not in allows
+        for agent in agents:
+            low = agent.lower()
+            if low == "*":
+                wildcard_blocked = is_root_blocked
+            for bot in AI_BOTS:
+                if low == bot.lower():
+                    bot_states[bot] = "blocked" if is_root_blocked else "allowed"
+
+    for bot in AI_BOTS:
+        state = bot_states.get(bot)
+        if state == "allowed" or (state is None and not wildcard_blocked):
+            allowed_bots.append(bot)
+    return crawl_delay, allowed_bots
+
+
+def scan_live_url(
+    url: str,
+    site_url_override: str | None = None,
+    *,
+    max_pages: int = 15,
+    concurrency: int = 6,
+    allow_private_net: bool = False,
+) -> ProjectProfile:
+    _validate_public_url(url, allow_private_net=allow_private_net)
     parsed = urllib.parse.urlparse(url)
     base_url = f"{parsed.scheme}://{parsed.netloc}"
     clean_path = parsed.path.rstrip("/")
@@ -733,6 +887,9 @@ def scan_live_url(url: str, site_url_override: str | None = None) -> ProjectProf
     host_slug = parsed.netloc.split(":")[0].replace("www.", "").split(".")[0]
     display_slug = path_slug if parsed.netloc.endswith(".github.io") and path_slug else host_slug
     host_name = display_slug.replace("-", " ").replace("_", " ").title() or "WebApp"
+
+    bounded_max_pages = max(1, min(200, int(max_pages)))
+    bounded_concurrency = max(1, min(16, int(concurrency)))
 
     profile = ProjectProfile(
         name=host_name,
@@ -752,23 +909,45 @@ def scan_live_url(url: str, site_url_override: str | None = None) -> ProjectProf
     )
 
     headers = {"User-Agent": f"GrowthPilot-Auditor/{VERSION} (+https://github.com/codesphere-u/growthpilot)"}
+    opener = _build_http_opener(allow_private_net=allow_private_net)
+    latencies_ms: list[int] = []
+
+    def _fetch_detailed(endpoint: str, track_root: bool = False) -> tuple[str | None, int, int]:
+        try:
+            _validate_public_url(endpoint, allow_private_net=allow_private_net)
+        except ValueError:
+            return None, 0, 0
+        req = urllib.request.Request(endpoint, headers=headers)
+        started = time.monotonic()
+        try:
+            with opener.open(req, timeout=10) as resp:
+                elapsed_ms = int((time.monotonic() - started) * 1000)
+                status = int(resp.status)
+                if track_root:
+                    profile.http_status = status
+                    profile.final_url = str(resp.geturl())
+                if status >= 400:
+                    return None, status, elapsed_ms
+                raw_bytes: bytes = resp.read(2_000_000)
+                return raw_bytes.decode("utf-8", errors="ignore"), status, elapsed_ms
+        except urllib.error.HTTPError as http_err:
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            if track_root:
+                profile.http_status = int(http_err.code)
+            return None, int(http_err.code), elapsed_ms
+        except (OSError, urllib.error.URLError, ValueError):
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            return None, 0, elapsed_ms
 
     def _fetch(endpoint: str, track_root: bool = False) -> str | None:
-        req = urllib.request.Request(endpoint, headers=headers)
-        try:
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                if track_root:
-                    profile.http_status = int(resp.status)
-                    profile.final_url = str(resp.geturl())
-                if resp.status >= 400:
-                    return None
-                raw_bytes: bytes = resp.read(2_000_000)
-                return raw_bytes.decode("utf-8", errors="ignore")
-        except (OSError, urllib.error.URLError, ValueError):
-            return None
+        body, _, _ = _fetch_detailed(endpoint, track_root=track_root)
+        return body
 
-    html_body = _fetch(url, track_root=True)
+    html_body, root_status, root_ms = _fetch_detailed(url, track_root=True)
+    if root_ms > 0:
+        latencies_ms.append(root_ms)
     if html_body:
+        profile.ssr_excerpt = _extract_ssr_visible_excerpt(html_body)
         _scan_html_signals(html_body, profile, is_root=True, route_path=parsed.path or "/")
         if profile.title_text:
             profile.name = profile.title_text.split("|")[0].split("—")[0].split("·")[0].split("-")[0].strip() or profile.name
@@ -776,6 +955,8 @@ def scan_live_url(url: str, site_url_override: str | None = None) -> ProjectProf
         if profile.meta_desc_text:
             profile.description = profile.meta_desc_text
         root_audit = _audit_single_html_page(html_body, parsed.path or "/", profile.name.lower())
+        root_audit["http_status"] = root_status or 200
+        root_audit["latency_ms"] = root_ms
         profile.page_audits.append(root_audit)
 
         # Inspect same-origin Next.js page chunk for client-only unmounted FAQ answers
@@ -802,6 +983,7 @@ def scan_live_url(url: str, site_url_override: str | None = None) -> ProjectProf
                 profile.citability_count += len(js_faqs)
                 unmounted_count = sum(1 for item in js_faqs if item["a"][:35] not in html_body)
                 if unmounted_count > 0:
+                    profile.ssr_unmounted_faqs = unmounted_count
                     defect_msg = (
                         f"SSR Content Visibility Defect on `/`: {unmounted_count} FAQ answers are unmounted in initial SSR HTML "
                         f"(client-only accordion state in `{cp}`) — invisible to non-JS search & AI crawlers"
@@ -822,21 +1004,38 @@ def scan_live_url(url: str, site_url_override: str | None = None) -> ProjectProf
     robots_txt = _fetch_resource("robots.txt")
     if robots_txt and ("user-agent" in robots_txt.lower() or "allow" in robots_txt.lower()):
         profile.has_robots_txt = True
+        crawl_delay_s, ai_bots_allowed = _parse_robots_directives(robots_txt)
+        profile.crawl_delay_s = crawl_delay_s
+        profile.ai_bots_allowed = ai_bots_allowed
         if any(bot.lower() in robots_txt.lower() for bot in AI_BOTS):
             profile.has_ai_crawler_rules = True
         if "sitemap:" in robots_txt.lower():
             profile.has_sitemap = True
 
+    route_cap = max(25, bounded_max_pages * 2)
     sitemap_xml = _fetch_resource("sitemap.xml")
-    if sitemap_xml and "<urlset" in sitemap_xml.lower():
+    if sitemap_xml and ("<urlset" in sitemap_xml.lower() or "<sitemapindex" in sitemap_xml.lower()):
         profile.has_sitemap = True
+        xml_sources: list[str] = [sitemap_xml]
+        if "<sitemapindex" in sitemap_xml.lower():
+            child_locs = [
+                html.unescape(m.group(1).strip())
+                for m in re.finditer(r"<loc>\s*([^<\s]+)\s*</loc>", sitemap_xml, re.IGNORECASE)
+            ]
+            for child_url in child_locs[:3]:
+                child_xml = _fetch(child_url)
+                if child_xml and "<urlset" in child_xml.lower():
+                    xml_sources.append(child_xml)
         discovered_routes: list[str] = []
-        for loc_m in re.finditer(r"<loc>\s*([^<\s]+)\s*</loc>", sitemap_xml, re.IGNORECASE):
-            loc_url = html.unescape(loc_m.group(1).strip())
-            loc_parsed = urllib.parse.urlparse(loc_url)
-            r_path = loc_parsed.path or "/"
-            if r_path not in discovered_routes and len(discovered_routes) < 25:
-                discovered_routes.append(r_path)
+        for xml_doc in xml_sources:
+            if "<urlset" not in xml_doc.lower():
+                continue
+            for loc_m in re.finditer(r"<loc>\s*([^<\s]+)\s*</loc>", xml_doc, re.IGNORECASE):
+                loc_url = html.unescape(loc_m.group(1).strip())
+                loc_parsed = urllib.parse.urlparse(loc_url)
+                r_path = loc_parsed.path or "/"
+                if r_path not in discovered_routes and len(discovered_routes) < route_cap:
+                    discovered_routes.append(r_path)
         if discovered_routes:
             profile.routes = discovered_routes
 
@@ -850,30 +1049,69 @@ def scan_live_url(url: str, site_url_override: str | None = None) -> ProjectProf
                 and not cand.startswith(("/_next", "/api", "/static", "/assets"))
                 and "." not in cand.rsplit("/", 1)[-1]
                 and cand not in profile.routes
-                and len(profile.routes) < 25
+                and len(profile.routes) < route_cap
             ):
                 profile.routes.append(cand)
 
-    # Crawl up to 7 priority internal subpages from sitemap to detect title duplication, canonicals & service categories
+    # Concurrent bounded subpage crawl (honoring Crawl-delay when present)
     brand_lower = profile.name.lower()
-    subpages_checked = 0
-    for r_path in profile.routes:
-        if r_path in {"/", "", f"{clean_path}/", clean_path}:
+    subpage_targets = [
+        r_path
+        for r_path in profile.routes
+        if r_path not in {"/", "", f"{clean_path}/", clean_path}
+    ][:bounded_max_pages]
+
+    def _crawl_subpage(r_path: str) -> tuple[str, str | None, int, int]:
+        if profile.crawl_delay_s > 0:
+            time.sleep(min(profile.crawl_delay_s, 1.5))
+        body, status, elapsed = _fetch_detailed(f"{base_url}{r_path}")
+        return r_path, body, status, elapsed
+
+    effective_workers = 1 if profile.crawl_delay_s > 0 else min(bounded_concurrency, max(1, len(subpage_targets)))
+    subpage_results: list[tuple[str, str | None, int, int]] = []
+    if subpage_targets:
+        if effective_workers == 1:
+            subpage_results = [_crawl_subpage(rp) for rp in subpage_targets]
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=effective_workers) as pool:
+                subpage_results = list(pool.map(_crawl_subpage, subpage_targets))
+
+    for r_path, sub_html, sub_status, sub_ms in subpage_results:
+        if sub_ms > 0:
+            latencies_ms.append(sub_ms)
+        if sub_status >= 400:
+            broken_msg = f"`{r_path}` returned HTTP {sub_status}"
+            profile.broken_routes.append(broken_msg)
+            profile.subpage_issues.append(f"Broken route: {broken_msg}")
+            profile.page_audits.append(
+                {
+                    "route": r_path,
+                    "title": "",
+                    "meta_desc_len": 0,
+                    "has_canonical": False,
+                    "h1_count": 0,
+                    "imgs_missing_alt": 0,
+                    "http_status": sub_status,
+                    "latency_ms": sub_ms,
+                    "issues": [f"HTTP {sub_status} error"],
+                }
+            )
             continue
-        if subpages_checked >= 7:
-            break
-        subpages_checked += 1
-        sub_html = _fetch(f"{base_url}{r_path}")
         if not sub_html:
             continue
         _scan_html_signals(sub_html, profile, is_root=False, route_path=r_path)
         page_audit = _audit_single_html_page(sub_html, r_path, brand_lower)
+        page_audit["http_status"] = sub_status or 200
+        page_audit["latency_ms"] = sub_ms
         profile.page_audits.append(page_audit)
         for p_issue in page_audit["issues"]:
             if "Duplicate brand suffix" in p_issue or "empty heading" in p_issue:
                 issue_msg = f"`{r_path}`: {p_issue}"
                 if issue_msg not in profile.subpage_issues:
                     profile.subpage_issues.append(issue_msg)
+
+    if latencies_ms:
+        profile.avg_latency_ms = round(sum(latencies_ms) / len(latencies_ms))
 
     llms_txt = _fetch_resource("llms.txt")
     if llms_txt and len(llms_txt.strip()) > 20 and "<html" not in llms_txt[:200].lower():
@@ -1036,6 +1274,9 @@ def scan_directory(target: Path, site_url_override: str | None = None) -> Projec
             for w in _extract_slop_words(r_txt):
                 if w not in profile.slop_words_found:
                     profile.slop_words_found.append(w)
+            prose_no_code = re.sub(r"```.*?```", " ", r_txt, flags=re.S)
+            prose_no_code = re.sub(r"`[^`\n]+`", " ", prose_no_code)
+            profile.ssr_excerpt = _clean_line(prose_no_code)[:1800]
             break
 
     # Walk repository files for web SEO, GEO, structured data, and routes
@@ -1226,8 +1467,23 @@ def scan_directory(target: Path, site_url_override: str | None = None) -> Projec
     return profile
 
 
-def evaluate_profile(profile: ProjectProfile) -> dict[str, Any]:
+def evaluate_profile(
+    profile: ProjectProfile,
+    *,
+    disabled_rules: set[str] | None = None,
+    custom_slop_words: list[str] | None = None,
+) -> dict[str, Any]:
     """Run all 18 deterministic marketing, SEO, GEO, Schema, Social, CRO & Launch checks."""
+    suppressed = {r.upper() for r in (disabled_rules or set())}
+    extra_slop_hits: list[str] = []
+    if custom_slop_words:
+        searchable = f"{profile.tagline} {profile.description} {profile.ssr_excerpt}".lower()
+        for word in custom_slop_words:
+            clean_w = word.strip().lower()
+            if clean_w and re.search(rf"\b{re.escape(clean_w)}\b", searchable):
+                extra_slop_hits.append(clean_w)
+    combined_slop = list(dict.fromkeys([*profile.slop_words_found, *extra_slop_hits]))
+
     triggered: list[str] = []
 
     if not profile.has_title:
@@ -1262,7 +1518,7 @@ def evaluate_profile(profile: ProjectProfile) -> dict[str, Any]:
 
     if not profile.has_clear_cta:
         triggered.append("MKT014")
-    if profile.slop_words_found:
+    if combined_slop:
         triggered.append("MKT015")
     if profile.proof_count < 2:
         triggered.append("MKT016")
@@ -1271,6 +1527,8 @@ def evaluate_profile(profile: ProjectProfile) -> dict[str, Any]:
         triggered.append("MKT017")
     if not profile.has_analytics:
         triggered.append("MKT018")
+
+    triggered = [r for r in triggered if r not in suppressed]
 
     pillar_scores = dict(PILLAR_MAX_POINTS)
     findings: list[Finding] = []
@@ -1281,8 +1539,8 @@ def evaluate_profile(profile: ProjectProfile) -> dict[str, Any]:
         pillar_scores[pillar] = max(0, pillar_scores[pillar] - pts)
         severity_counts[sev] += 1
         extra = ""
-        if rule_id == "MKT015" and profile.slop_words_found:
-            extra = f" (Found: {', '.join(profile.slop_words_found)})"
+        if rule_id == "MKT015" and combined_slop:
+            extra = f" (Found: {', '.join(combined_slop)})"
         findings.append(
             Finding(
                 rule_id=rule_id,
@@ -1329,6 +1587,20 @@ def evaluate_profile(profile: ProjectProfile) -> dict[str, Any]:
         web_app_url=profile.web_app_url,
     )
 
+    ai_bot_xray = {
+        "has_llms_txt": profile.has_llms_txt,
+        "has_llms_full_txt": profile.has_llms_full_txt,
+        "has_robots_txt": profile.has_robots_txt,
+        "has_ai_crawler_rules": profile.has_ai_crawler_rules,
+        "allowed_bots": profile.ai_bots_allowed or (list(AI_BOTS) if profile.has_ai_crawler_rules else []),
+        "crawl_delay_s": profile.crawl_delay_s,
+        "schema_types": profile.schema_types_found,
+        "ssr_unmounted_faqs": profile.ssr_unmounted_faqs,
+        "ssr_excerpt": profile.ssr_excerpt or f"{profile.tagline}. {profile.description}",
+        "avg_latency_ms": profile.avg_latency_ms,
+        "broken_routes_count": len(profile.broken_routes),
+    }
+
     return {
         "tool": "growthpilot",
         "version": VERSION,
@@ -1337,6 +1609,8 @@ def evaluate_profile(profile: ProjectProfile) -> dict[str, Any]:
         "score": total_score,
         "grade": grade,
         "severity_counts": severity_counts,
+        "suppressed_rules": sorted(suppressed),
+        "ai_bot_xray": ai_bot_xray,
         "profile": dataclasses.asdict(profile),
         "pillars": pillars_list,
         "findings": [dataclasses.asdict(f) for f in findings],
@@ -2051,37 +2325,146 @@ def build_sarif_report(audit: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _build_radar_svg(pillars: list[dict[str, Any]]) -> str:
+    """Render a crisp 6-axis SVG polygon radar chart for the 6 GrowthPilot pillars."""
+    import math
+
+    cx, cy, max_r = 140.0, 125.0, 82.0
+    n = max(1, len(pillars))
+    rings_svg: list[str] = []
+    for frac in (0.33, 0.66, 1.0):
+        r = max_r * frac
+        pts = " ".join(
+            f"{cx + r * math.cos(2 * math.pi * i / n - math.pi / 2):.1f},"
+            f"{cy + r * math.sin(2 * math.pi * i / n - math.pi / 2):.1f}"
+            for i in range(n)
+        )
+        rings_svg.append(f'<polygon points="{pts}" fill="none" stroke="var(--border)" stroke-width="1"/>')
+
+    axes_svg: list[str] = []
+    data_pts: list[str] = []
+    dots_svg: list[str] = []
+    labels_svg: list[str] = []
+    short_names = {
+        "Technical SEO": "Tech SEO",
+        "GEO & AI Search": "GEO / AI",
+        "Structured Data": "Schema",
+        "Social & Viral Graph": "Social",
+        "CRO & Copy Clarity": "CRO Copy",
+        "Launch & Growth": "Launch",
+    }
+
+    for i, p in enumerate(pillars):
+        angle = 2 * math.pi * i / n - math.pi / 2
+        x_end = cx + max_r * math.cos(angle)
+        y_end = cy + max_r * math.sin(angle)
+        axes_svg.append(f'<line x1="{cx:.1f}" y1="{cy:.1f}" x2="{x_end:.1f}" y2="{y_end:.1f}" stroke="var(--border)" stroke-width="1"/>')
+
+        ratio = max(0.08, min(1.0, float(p["pct"]) / 100.0))
+        dx = cx + (max_r * ratio) * math.cos(angle)
+        dy = cy + (max_r * ratio) * math.sin(angle)
+        data_pts.append(f"{dx:.1f},{dy:.1f}")
+        dots_svg.append(f'<circle cx="{dx:.1f}" cy="{dy:.1f}" r="3.5" fill="var(--accent)"/>')
+
+        lx = cx + (max_r + 22.0) * math.cos(angle)
+        ly = cy + (max_r + 18.0) * math.sin(angle)
+        anchor = "middle"
+        if math.cos(angle) > 0.25:
+            anchor = "start"
+        elif math.cos(angle) < -0.25:
+            anchor = "end"
+        lbl = html.escape(short_names.get(str(p["name"]), str(p["name"])))
+        labels_svg.append(
+            f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}" dominant-baseline="middle" '
+            f'fill="var(--ink-muted)" font-size="11" font-weight="500">{lbl}</text>'
+        )
+
+    return (
+        '<svg viewBox="0 0 280 250" width="280" height="250" role="img" aria-label="Six pillar radar chart">'
+        + "".join(rings_svg)
+        + "".join(axes_svg)
+        + f'<polygon points="{" ".join(data_pts)}" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/>'
+        + "".join(dots_svg)
+        + "".join(labels_svg)
+        + "</svg>"
+    )
+
+
 def render_html_dashboard(
     audit: dict[str, Any],
     profile: ProjectProfile,
     geo_pack: dict[str, str],
     launch_md: str,
     pseo_md: str,
+    white_label: dict[str, str] | None = None,
 ) -> str:
-    """Render an interactive single-file HTML Growth & SEO Command Center."""
+    """Render a studio-grade, zero-slop interactive HTML GrowthPilot Command Center."""
     e = html.escape
-    score = audit["score"]
-    grade = audit["grade"]
+    wl = white_label or {}
+    brand_label = wl.get("brand_name") or "GrowthPilot"
+    accent_override = wl.get("accent_color") or ""
+    footer_note = wl.get("footer_note") or f"Generated locally by GrowthPilot v{VERSION} (zero telemetry)"
+
+    score = int(audit["score"])
+    grade = str(audit["grade"])
     cro = audit["cro_analysis"]
-    score_color = "#10b981" if score >= 80 else ("#f59e0b" if score >= 55 else "#f43f5e")
+    xray = audit.get("ai_bot_xray") or {}
+    sev_counts = audit["severity_counts"]
+
+    # Arc gauge geometry (r = 52, circumference ~ 326.73)
+    circumference = 326.73
+    dash_offset = round(circumference * (1.0 - max(0, min(100, score)) / 100.0), 2)
+    score_tone = "var(--accent)" if score >= 80 else ("var(--warn)" if score >= 55 else "var(--danger)")
+
+    icon_pass = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--accent-soft)"/><path d="M5 8.2L7 10.2L11.2 6" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    icon_fail = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--danger-soft)"/><path d="M5.5 5.5L10.5 10.5M10.5 5.5L5.5 10.5" stroke="var(--danger)" stroke-width="1.7" stroke-linecap="round"/></svg>'
 
     pillar_bars = "".join(
-        f'<div class="p-row"><div class="p-head"><span>{e(p["name"])}</span>'
-        f'<span class="mono">{p["score"]}/{p["max_score"]} ({p["pct"]}%)</span></div>'
-        f'<div class="track"><div class="fill" style="width:{max(6, p["pct"])}%; background:{("#10b981" if p["pct"] >= 80 else "#22d3ee" if p["pct"] >= 50 else "#f59e0b")}"></div></div></div>'
+        f'<div class="pillar-row">'
+        f'<div class="pillar-meta"><span class="pillar-name">{e(p["name"])}</span>'
+        f'<span class="mono tabular">{p["score"]}/{p["max_score"]} ({p["pct"]}%)</span></div>'
+        f'<div class="bar-track"><div class="bar-fill" style="width:{max(3, p["pct"])}%;background:'
+        f'{("var(--accent)" if p["pct"] >= 80 else "var(--sky)" if p["pct"] >= 50 else "var(--warn)")}"></div></div>'
+        f"</div>"
         for p in audit["pillars"]
     )
 
     finding_cards = "".join(
-        f'<div class="f-card sev-{e(f["severity"])}">'
-        f'<div class="f-top"><span class="sev-badge {e(f["severity"])}">{e(f["severity"].upper())}</span>'
-        f'<span class="mono">{e(f["rule_id"])} • {e(f["pillar"])} (-{f["points_lost"]} pts)</span></div>'
-        f'<div class="f-title">{e(f["title"])}</div>'
-        f'<div class="f-fix"><strong>Fix:</strong> {e(f["remediation"])}</div></div>'
+        f'<article class="finding-row" data-sev="{e(f["severity"])}" data-rule="{e(f["rule_id"])}" data-pts="{int(f["points_lost"])}">'
+        f'<label class="sim-check" title="Simulate fixing this rule">'
+        f'<input type="checkbox" class="sim-toggle" data-pts="{int(f["points_lost"])}" onchange="recalcSimulation()">'
+        f"</label>"
+        f'<div class="finding-body">'
+        f'<div class="finding-head">'
+        f'<span class="sev-pill sev-{e(f["severity"])}">{e(f["severity"].title())}</span>'
+        f'<span class="mono rule-id">{e(f["rule_id"])}</span>'
+        f'<span class="muted">{e(f["pillar"])}</span>'
+        f'<span class="pts-pill mono tabular">+{int(f["points_lost"])} pts</span>'
+        f"</div>"
+        f'<h4 class="finding-title">{e(f["title"])}</h4>'
+        f'<p class="finding-fix">{e(f["remediation"])}</p>'
+        f"</div>"
+        f"</article>"
         for f in audit["findings"]
-    ) or '<div class="pass-banner">All 18 Technical SEO, GEO/AEO, Schema, Social, CRO & Launch checks passed!</div>'
+    ) or (
+        '<div class="pass-state">'
+        f"{icon_pass}"
+        "<div><strong>All 18 checks passed.</strong> Zero technical SEO, GEO, Schema, Social, CRO, or Launch findings detected.</div>"
+        "</div>"
+    )
 
-    rewrites = cro["rewrites"]
+    allowed_bots = set(xray.get("allowed_bots") or [])
+    bot_rows = "".join(
+        f'<tr><td class="mono">{e(bot)}</td>'
+        f'<td><span class="status-inline">{(icon_pass + " Allowed") if bot in allowed_bots else (icon_fail + " Missing or blocked")}</span></td>'
+        f'<td class="muted">{e("Search & citation indexing" if "Search" in bot or "Perplexity" in bot else "LLM retrieval & synthesis")}</td></tr>'
+        for bot in AI_BOTS
+    )
+
+    schema_pills = (
+        "".join(f'<span class="tag-pill mono">{e(st)}</span>' for st in profile.schema_types_found)
+        or '<span class="muted">No JSON-LD @type entities detected in SSR HTML.</span>'
+    )
 
     deep_diag_items: list[str] = []
     if profile.images_missing_alt > 0:
@@ -2091,239 +2474,823 @@ def render_html_dashboard(
     for si in profile.subpage_issues:
         deep_diag_items.append(si)
 
-    deep_diag_html = ""
-    if deep_diag_items or profile.page_audits:
-        diag_list = "".join(f'<div class="f-card sev-medium"><div class="f-title">{e(item)}</div></div>' for item in deep_diag_items)
-        page_rows = "".join(
-            f'<tr><td class="mono">{e(pa["route"])}</td><td>{e(pa["title"][:56])}</td>'
-            f'<td class="mono">{pa["meta_desc_len"]}c</td>'
-            f'<td>{"✅" if pa["has_canonical"] else "❌"}</td>'
-            f'<td class="mono">{pa["h1_count"]}</td>'
-            f'<td>{e("; ".join(pa["issues"]) if pa["issues"] else "Clean")}</td></tr>'
-            for pa in profile.page_audits
-        )
-        table_block = (
-            f'<div style="overflow-x:auto;margin-top:12px;"><table style="width:100%;border-collapse:collapse;font-size:13px;">'
-            f'<thead><tr style="border-bottom:1px solid var(--border);text-align:left;color:var(--muted);">'
-            f'<th style="padding:8px;">Route</th><th style="padding:8px;">&lt;title&gt;</th><th style="padding:8px;">Desc</th>'
-            f'<th style="padding:8px;">Canonical</th><th style="padding:8px;">H1</th><th style="padding:8px;">Route Diagnostics</th>'
-            f'</tr></thead><tbody>{page_rows}</tbody></table></div>'
-            if page_rows
-            else ""
-        )
-        deep_diag_html = (
-            f'<div class="card"><h3>Multi-Page Crawl & Deep DOM Diagnostics ({len(profile.routes)} Routes Discovered)</h3>'
-            f'{diag_list}{table_block}</div>'
-        )
+    diag_alerts_html = "".join(
+        f'<div class="diag-alert">{icon_fail}<span>{e(item)}</span></div>' for item in deep_diag_items
+    )
+
+    page_rows = "".join(
+        f'<tr>'
+        f'<td class="mono">{e(str(pa["route"]))}</td>'
+        f'<td class="mono tabular">{e(str(pa.get("http_status") or 200))}</td>'
+        f'<td class="mono tabular">{e(str(pa.get("latency_ms") or 0))} ms</td>'
+        f'<td>{e(str(pa["title"])[:54] or "Untitled")}</td>'
+        f'<td class="mono tabular">{int(pa["meta_desc_len"])}</td>'
+        f'<td><span class="status-inline">{icon_pass if pa["has_canonical"] else icon_fail}</span></td>'
+        f'<td class="mono tabular">{int(pa["h1_count"])}</td>'
+        f'<td class="muted">{e("; ".join(pa["issues"]) if pa["issues"] else "Clean")}</td>'
+        f"</tr>"
+        for pa in profile.page_audits
+    )
+
+    routes_table_html = (
+        f'<div class="table-wrap"><table class="data-table" id="routes-table">'
+        f"<thead><tr><th>Route</th><th>Status</th><th>Latency</th><th>Title</th><th>Desc chars</th><th>Canonical</th><th>H1</th><th>Diagnostics</th></tr></thead>"
+        f"<tbody>{page_rows}</tbody></table></div>"
+        if page_rows
+        else '<p class="muted">Single-target repository scan. Pass a live URL to inspect multi-page HTTP telemetry and route health.</p>'
+    )
+
+    rewrites = cro["rewrites"]
+    radar_svg = _build_radar_svg(audit["pillars"])
 
     def _safe_js_str(val: str) -> str:
         return json.dumps(val).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
-    js_blobs = {
-        "llms": geo_pack["llms.txt"],
-        "robots": geo_pack["robots.txt"],
-        "schema": geo_pack["SEO_SCHEMA.jsonld"],
-        "head": geo_pack["HEAD_TAGS.html"],
-        "launch": launch_md,
-        "pseo": pseo_md,
-    }
+    artifacts = [
+        ("llms", "llms.txt", "GEO / AI Index", geo_pack["llms.txt"]),
+        ("llmsfull", "llms-full.txt", "Deep Context", geo_pack["llms-full.txt"]),
+        ("robots", "robots.txt", "Crawler Rules", geo_pack["robots.txt"]),
+        ("sitemap", "sitemap.xml", "URL Inventory", geo_pack["sitemap.xml"]),
+        ("schema", "SEO_SCHEMA.jsonld", "Schema.org", geo_pack["SEO_SCHEMA.jsonld"]),
+        ("head", "HEAD_TAGS.html", "Head & Social", geo_pack["HEAD_TAGS.html"]),
+        ("manifest", "manifest.webmanifest", "PWA Manifest", geo_pack["manifest.webmanifest"]),
+        ("launch", "LAUNCH_PLAYBOOK.md", "Launch Plan", launch_md),
+        ("pseo", "PROGRAMMATIC_SEO.md", "pSEO Matrix", pseo_md),
+    ]
+    artifact_buttons = "".join(
+        f'<button type="button" class="wb-tab{" active" if idx == 0 else ""}" data-art="{key}" onclick="selectArtifact(\'{key}\')">{e(fname)}</button>'
+        for idx, (key, fname, _, _) in enumerate(artifacts)
+    )
+    js_blobs = {key: {"filename": fname, "badge": badge, "content": content} for key, fname, badge, content in artifacts}
     safe_blobs_json = _safe_js_str(json.dumps(js_blobs))
 
+    accent_css_override = f":root {{ --accent: {e(accent_override)}; }}" if re.fullmatch(r"#[0-9a-fA-F]{3,8}", accent_override) else ""
+    ssr_preview_text = str(xray.get("ssr_excerpt") or profile.description or "")[:900]
+    serp_url_display = profile.site_url.replace("https://", "").replace("http://", "")
+
     return f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GrowthPilot Command Center — {e(profile.name)} ({score}/100)</title>
+<title>{e(brand_label)} Audit: {e(profile.name)} ({score}/100)</title>
 <style>
   :root {{
-    --bg: #070b14;
-    --card: #101727;
-    --border: rgba(148, 163, 184, 0.16);
-    --text: #f8fafc;
-    --muted: #94a3b8;
-    --cyan: #22d3ee;
-    --violet: #a855f7;
-    --emerald: #10b981;
+    --bg: #f7f8f6;
+    --surface: #ffffff;
+    --surface-subtle: #eff3f0;
+    --ink: #102019;
+    --ink-muted: #4b5f56;
+    --border: #d9e2dc;
+    --accent: #0b7a53;
+    --accent-soft: #e3f4ec;
+    --sky: #0369a1;
+    --sky-soft: #e5f3fb;
+    --warn: #b45309;
+    --warn-soft: #fef3c7;
+    --danger: #b91c1c;
+    --danger-soft: #fee2e2;
+    --code-bg: #111916;
+    --code-ink: #e5efe9;
+    --radius-lg: 14px;
+    --radius-md: 9px;
+    --radius-sm: 6px;
+    --font-sans: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }}
+  html[data-theme="dark"] {{
+    --bg: #0b120f;
+    --surface: #121c18;
+    --surface-subtle: #182520;
+    --ink: #edf4f0;
+    --ink-muted: #93a99f;
+    --border: #24362f;
+    --accent: #34c38f;
+    --accent-soft: rgba(52, 195, 143, 0.14);
+    --sky: #38bdf8;
+    --sky-soft: rgba(56, 189, 248, 0.14);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.16);
+    --danger: #f87171;
+    --danger-soft: rgba(248, 113, 113, 0.16);
+    --code-bg: #080d0b;
+    --code-ink: #e5efe9;
+  }}
+  {accent_css_override}
   * {{ box-sizing: border-box; }}
   body {{
     margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-    background: radial-gradient(circle at 15% 10%, rgba(34,211,238,0.12), transparent 36%),
-                radial-gradient(circle at 85% 15%, rgba(168,85,247,0.14), transparent 38%),
-                var(--bg);
-    color: var(--text);
-    line-height: 1.5;
-    min-height: 100vh;
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
   }}
+  .mono {{ font-family: var(--font-mono); font-size: 12.5px; }}
+  .tabular {{ font-variant-numeric: tabular-nums; }}
+  .muted {{ color: var(--ink-muted); font-size: 13.5px; }}
+  .shell {{ display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }}
+  .rail {{
+    background: var(--surface);
+    box-shadow: 1px 0 0 var(--border);
+    padding: 20px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }}
+  .brand-lockup {{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px;
+  }}
+  .brand-mark {{
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #ffffff;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 13px;
+    flex-shrink: 0;
+  }}
+  .brand-title {{ font-weight: 700; font-size: 15px; letter-spacing: -0.02em; }}
+  .brand-ver {{ font-size: 11px; color: var(--ink-muted); }}
+  .nav-group {{ display: flex; flex-direction: column; gap: 4px; }}
+  .nav-btn {{
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink-muted);
+    text-align: left;
+    padding: 9px 11px;
+    border-radius: var(--radius-md);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  }}
+  .nav-btn:hover {{ background: var(--surface-subtle); color: var(--ink); }}
+  .nav-btn.active {{
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }}
+  .count-chip {{
+    font-size: 11.5px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    color: var(--ink-muted);
+  }}
+  .rail-footer {{
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }}
+  .btn {{
+    appearance: none;
+    border: 0;
+    box-shadow: inset 0 0 0 1px var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 7px 12px;
+    border-radius: var(--radius-md);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color 0.14s ease, box-shadow 0.14s ease;
+  }}
+  .btn:hover {{ background: var(--surface-subtle); box-shadow: inset 0 0 0 1px var(--accent); }}
+  .btn-primary {{ background: var(--accent); color: #ffffff; box-shadow: none; }}
+  .btn-primary:hover {{ opacity: 0.92; background: var(--accent); box-shadow: none; }}
+  .content {{ padding: 28px 34px 64px; max-width: 1140px; width: 100%; }}
   .topbar {{
-    position: sticky; top: 0; z-index: 20;
-    backdrop-filter: blur(14px);
-    background: rgba(7, 11, 20, 0.88);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 20px;
     border-bottom: 1px solid var(--border);
-    padding: 12px 20px;
-    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    margin-bottom: 24px;
   }}
-  .brand {{ font-weight: 800; display: flex; align-items: center; gap: 10px; }}
-  .badge {{ background: linear-gradient(135deg, var(--cyan), var(--violet)); color: #050811; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; }}
-  .tabs {{ display: flex; flex-wrap: wrap; gap: 8px; }}
-  button {{
-    appearance: none; border: 1px solid var(--border); background: #151e32; color: var(--text);
-    padding: 7px 13px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+  h1 {{ margin: 0 0 4px; font-size: 24px; letter-spacing: -0.03em; line-height: 1.2; }}
+  h2 {{ margin: 0 0 12px; font-size: 18px; letter-spacing: -0.02em; }}
+  h3 {{ margin: 0 0 10px; font-size: 15px; letter-spacing: -0.015em; }}
+  .top-actions {{ display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }}
+  .search-trigger {{
+    min-width: 210px;
+    justify-content: space-between;
+    color: var(--ink-muted);
+    font-weight: 500;
   }}
-  button:hover {{ border-color: var(--cyan); background: #1b2742; }}
-  button.active {{ border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan); background: #192540; }}
-  button.primary {{ background: linear-gradient(135deg, var(--cyan), #818cf8); color: #060913; border: none; }}
-  main {{ max-width: 1140px; margin: 0 auto; padding: 26px 20px 64px; }}
+  .kbd {{
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--surface-subtle);
+  }}
   .panel {{ display: none; }}
   .panel.active {{ display: block; }}
-  .grid-2 {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 18px; }}
+  .hero-grid {{
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr);
+    gap: 18px;
+    margin-bottom: 20px;
+  }}
   .card {{
-    background: linear-gradient(160deg, rgba(16, 23, 39, 0.96), rgba(11, 16, 29, 0.98));
-    border: 1px solid var(--border);
-    border-radius: 20px;
-    padding: 24px;
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    padding: 20px 22px;
+    margin-bottom: 18px;
+    box-shadow: 0 1px 2px rgba(16, 32, 25, 0.05);
+  }}
+  .score-summary {{
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    flex-wrap: wrap;
+  }}
+  .gauge-wrap {{ position: relative; width: 124px; height: 124px; flex-shrink: 0; }}
+  .gauge-center {{
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }}
+  .gauge-num {{ font-size: 32px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }}
+  .gauge-grade {{ font-size: 12px; font-weight: 600; color: var(--ink-muted); margin-top: 4px; }}
+  .kpi-strip {{
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
     margin-bottom: 18px;
   }}
-  h1, h2, h3 {{ margin: 0 0 10px; letter-spacing: -0.02em; }}
-  .muted {{ color: var(--muted); font-size: 14px; }}
-  .mono {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }}
-  .score-box {{ display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }}
-  .score-circle {{
-    width: 96px; height: 96px; border-radius: 50%;
-    border: 6px solid {score_color};
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    font-size: 28px; font-weight: 800;
+  .kpi-box {{
+    background: var(--surface);
+    border-radius: var(--radius-md);
+    padding: 13px 15px;
+    box-shadow: 0 1px 2px rgba(16, 32, 25, 0.05);
   }}
-  .p-row {{ margin-bottom: 12px; }}
-  .p-head {{ display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }}
-  .track {{ height: 9px; border-radius: 999px; background: rgba(148,163,184,0.14); overflow: hidden; }}
-  .fill {{ height: 100%; border-radius: 999px; }}
-  .f-card {{
-    background: rgba(15, 23, 42, 0.78); border: 1px solid var(--border);
-    border-radius: 14px; padding: 14px; margin-bottom: 10px;
+  .cro-metrics {{
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    padding: 14px 0 18px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--border);
   }}
-  .f-top {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }}
-  .sev-badge {{ padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 800; }}
-  .sev-badge.high, .sev-badge.critical {{ background: rgba(244,63,94,0.2); color: #fda4af; }}
-  .sev-badge.medium {{ background: rgba(245,158,11,0.2); color: #fcd34d; }}
-  .sev-badge.low {{ background: rgba(34,211,238,0.16); color: #67e8f9; }}
-  .f-title {{ font-weight: 700; font-size: 15px; margin-bottom: 4px; }}
-  .f-fix {{ font-size: 13px; color: var(--muted); }}
-  pre {{
-    background: #060911; border: 1px solid var(--border); border-radius: 12px;
-    padding: 14px; overflow-x: auto; color: #e2e8f0; font-size: 12px; line-height: 1.55;
-    white-space: pre-wrap; word-break: break-word;
+  .kpi-label {{ font-size: 12px; color: var(--ink-muted); margin-bottom: 4px; }}
+  .kpi-val {{ font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }}
+  .pillar-row {{ margin-bottom: 11px; }}
+  .pillar-row:last-child {{ margin-bottom: 0; }}
+  .pillar-meta {{ display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }}
+  .pillar-name {{ font-weight: 500; }}
+  .bar-track {{ height: 7px; border-radius: 999px; background: var(--surface-subtle); overflow: hidden; }}
+  .bar-fill {{ height: 100%; border-radius: 999px; }}
+  .radar-center {{ display: flex; justify-content: center; align-items: center; }}
+  .sim-banner {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 0 0 14px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 8px;
   }}
-  .code-head {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }}
-  .pass-banner {{ padding: 18px; border-radius: 14px; background: rgba(16,185,129,0.15); border: 1px solid #10b981; color: #a7f3d0; font-weight: 700; }}
+  .finding-row {{
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 14px 4px;
+    border-bottom: 1px solid var(--border);
+  }}
+  .finding-row:last-child {{ border-bottom: 0; padding-bottom: 4px; }}
+  .finding-row.simulated {{
+    background: var(--accent-soft);
+    padding: 14px 12px;
+    border-radius: var(--radius-sm);
+    border-bottom-color: transparent;
+  }}
+  .sim-check {{ padding-top: 2px; cursor: pointer; }}
+  .sim-check input {{ width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }}
+  .finding-body {{ flex: 1; min-width: 0; }}
+  .finding-head {{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 5px; }}
+  .sev-pill {{
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }}
+  .sev-high, .sev-critical {{ background: var(--danger-soft); color: var(--danger); }}
+  .sev-medium {{ background: var(--warn-soft); color: var(--warn); }}
+  .sev-low {{ background: var(--sky-soft); color: var(--sky); }}
+  .pts-pill {{
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }}
+  .finding-title {{ margin: 0 0 4px; font-size: 14.5px; font-weight: 600; }}
+  .finding-fix {{ margin: 0; font-size: 13px; color: var(--ink-muted); }}
+  .pass-state {{
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 12px 0 4px;
+    color: var(--ink);
+  }}
+  .diag-alert {{
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 13px;
+    border-radius: var(--radius-sm);
+    background: var(--warn-soft);
+    color: var(--ink);
+    font-size: 13px;
+    margin-bottom: 8px;
+  }}
+  .table-wrap {{ overflow-x: auto; }}
+  .data-table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
+  .data-table th {{
+    text-align: left;
+    font-weight: 600;
+    color: var(--ink-muted);
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }}
+  .data-table td {{
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }}
+  .status-inline {{ display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; white-space: nowrap; }}
+  .split-2 {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }}
+  .tag-list {{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }}
+  .tag-pill {{
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    font-size: 12px;
+  }}
+  .serp-box {{
+    padding: 12px 0 4px;
+    border-top: 1px solid var(--border);
+  }}
+  .serp-url {{ font-size: 12px; color: var(--ink-muted); margin-bottom: 3px; }}
+  .serp-title {{ font-size: 18px; font-weight: 600; color: var(--sky); margin-bottom: 4px; }}
+  .serp-desc {{ font-size: 13.5px; color: var(--ink-muted); margin: 0; }}
+  .ssr-box {{
+    background: var(--surface-subtle);
+    border-radius: var(--radius-md);
+    padding: 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.6;
+    max-height: 220px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+  }}
+  .wb-bar {{ display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }}
+  .wb-tab {{
+    appearance: none;
+    border: 0;
+    background: var(--surface-subtle);
+    color: var(--ink-muted);
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+  }}
+  .wb-tab.active {{
+    background: var(--accent);
+    color: #ffffff;
+  }}
+  .code-head {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }}
+  pre.code-view {{
+    margin: 0;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    border-radius: var(--radius-md);
+    padding: 16px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.6;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 520px;
+  }}
+  .rewrite-card {{
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+  }}
+  .rewrite-card:last-child {{ border-bottom: 0; padding-bottom: 0; }}
+  .rewrite-label {{ font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 4px; }}
+  .cmd-overlay {{
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 13, 11, 0.48);
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 12vh;
+    z-index: 50;
+  }}
+  .cmd-overlay.open {{ display: flex; }}
+  .cmd-dialog {{
+    width: min(520px, 92vw);
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 18px 48px rgba(8, 13, 11, 0.25);
+    overflow: hidden;
+  }}
+  .cmd-input {{
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+    color: var(--ink);
+    padding: 14px 16px;
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+  }}
+  .cmd-list {{ max-height: 300px; overflow-y: auto; padding: 6px; }}
+  .cmd-item {{
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    padding: 9px 11px;
+    border-radius: var(--radius-sm);
+    font: inherit;
+    font-size: 13.5px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+  }}
+  .cmd-item:hover {{ background: var(--surface-subtle); }}
+  .report-footer {{ margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--ink-muted); }}
+  @media (max-width: 920px) {{
+    .shell {{ grid-template-columns: 1fr; }}
+    .rail {{ position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }}
+    .hero-grid, .split-2 {{ grid-template-columns: 1fr; }}
+    .kpi-strip {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+    .content {{ padding: 20px 16px 48px; }}
+  }}
+  @media print {{
+    .rail, .top-actions, .sim-banner, .cmd-overlay {{ display: none !important; }}
+    .shell {{ display: block; }}
+    .panel {{ display: block !important; page-break-inside: avoid; }}
+    body {{ background: #ffffff; color: #000000; }}
+  }}
 </style>
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
-    <span class="badge">GROWTHPILOT v{e(VERSION)}</span>
-    <span>{e(profile.name)} • Score {score}/100 ({e(grade)})</span>
-  </div>
-  <div class="tabs">
-    <button id="t-overview" class="active" onclick="showTab('overview')">Overview & Pillars</button>
-    <button id="t-findings" onclick="showTab('findings')">Audit Rules ({len(audit['findings'])})</button>
-    <button id="t-geo" onclick="showTab('geo')">GEO / llms.txt & Schema</button>
-    <button id="t-launch" onclick="showTab('launch')">Launch Playbook</button>
-    <button id="t-pseo" onclick="showTab('pseo')">Programmatic SEO & CRO</button>
-    <button onclick="window.print()">Save PDF</button>
-  </div>
-</header>
+<div class="shell">
+  <aside class="rail" aria-label="Audit navigation">
+    <div class="brand-lockup">
+      <div class="brand-mark">GP</div>
+      <div>
+        <div class="brand-title">{e(brand_label)}</div>
+        <div class="brand-ver mono">v{e(VERSION)} Command Center</div>
+      </div>
+    </div>
 
-<main>
-  <section id="p-overview" class="panel active">
-    <div class="grid-2">
-      <div class="card">
-        <div class="score-box">
-          <div class="score-circle"><span>{score}</span><span style="font-size:12px;color:var(--muted)">Grade {e(grade)}</span></div>
+    <nav class="nav-group">
+      <button type="button" id="n-overview" class="nav-btn active" onclick="showTab('overview')">
+        <span>Overview</span><span class="count-chip tabular">{score}</span>
+      </button>
+      <button type="button" id="n-findings" class="nav-btn" onclick="showTab('findings')">
+        <span>Fix Simulator</span><span class="count-chip tabular">{len(audit['findings'])}</span>
+      </button>
+      <button type="button" id="n-xray" class="nav-btn" onclick="showTab('xray')">
+        <span>AI Bot X-Ray</span><span class="count-chip tabular">{len(profile.schema_types_found)}</span>
+      </button>
+      <button type="button" id="n-routes" class="nav-btn" onclick="showTab('routes')">
+        <span>Crawl Routes</span><span class="count-chip tabular">{len(profile.routes)}</span>
+      </button>
+      <button type="button" id="n-workbench" class="nav-btn" onclick="showTab('workbench')">
+        <span>Code Workbench</span><span class="count-chip tabular">{len(artifacts)}</span>
+      </button>
+      <button type="button" id="n-cro" class="nav-btn" onclick="showTab('cro')">
+        <span>CRO &amp; Copy</span><span class="count-chip tabular">{cro['overall_cro_score']}</span>
+      </button>
+    </nav>
+
+    <div class="rail-footer">
+      <button type="button" class="btn" id="theme-btn" onclick="toggleTheme()">Switch to Dark Mode</button>
+      <button type="button" class="btn" onclick="window.print()">Export PDF Report</button>
+    </div>
+  </aside>
+
+  <main class="content">
+    <header class="topbar">
+      <div>
+        <h1>{e(profile.name)}</h1>
+        <div class="muted">{e(profile.framework)} &middot; <span class="mono">{e(profile.site_url)}</span></div>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="btn search-trigger" onclick="openCmd()">
+          <span>Jump to rule or file...</span>
+          <span class="kbd">⌘K</span>
+        </button>
+        <button type="button" class="btn btn-primary" onclick="showTab('workbench')">Get Deploy Pack</button>
+      </div>
+    </header>
+
+    <div class="kpi-strip">
+      <div class="kpi-box">
+        <div class="kpi-label">GrowthReadiness</div>
+        <div class="kpi-val tabular" id="kpi-score">{score}/100 ({e(grade)})</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-label">Critical / High</div>
+        <div class="kpi-val tabular">{sev_counts['critical'] + sev_counts['high']}</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-label">Routes Discovered</div>
+        <div class="kpi-val tabular">{len(profile.routes)}</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-label">Avg Latency</div>
+        <div class="kpi-val tabular">{profile.avg_latency_ms} ms</div>
+      </div>
+    </div>
+
+    <section id="p-overview" class="panel active">
+      <div class="hero-grid">
+        <div class="card">
+          <div class="score-summary">
+            <div class="gauge-wrap">
+              <svg viewBox="0 0 124 124" width="124" height="124" role="img" aria-label="Score {score} out of 100">
+                <circle cx="62" cy="62" r="52" fill="none" stroke="var(--surface-subtle)" stroke-width="10"/>
+                <circle id="gauge-arc" cx="62" cy="62" r="52" fill="none" stroke="{score_tone}" stroke-width="10"
+                  stroke-linecap="round" stroke-dasharray="{circumference}" stroke-dashoffset="{dash_offset}"
+                  transform="rotate(-90 62 62)"/>
+              </svg>
+              <div class="gauge-center">
+                <span class="gauge-num tabular" id="gauge-score">{score}</span>
+                <span class="gauge-grade" id="gauge-grade">Grade {e(grade)}</span>
+              </div>
+            </div>
+            <div style="flex:1;min-width:200px;">
+              <h2>Executive Summary</h2>
+              <p class="muted" style="margin:0 0 10px;">{e(profile.description)}</p>
+              <div class="mono" style="color:var(--accent);">Archetype: {e(profile.archetype)}</div>
+            </div>
+          </div>
+          <div style="margin-top:20px;">{pillar_bars}</div>
+        </div>
+
+        <div class="card radar-center">
           <div>
-            <h2>{e(profile.name)}</h2>
-            <div class="muted">{e(profile.tagline)}</div>
-            <div class="mono" style="margin-top:6px;color:var(--cyan);">{e(profile.framework)} • {e(profile.site_url)}</div>
+            <h3 style="text-align:center;">6-Pillar Signal Balance</h3>
+            {radar_svg}
           </div>
         </div>
-        <p class="muted" style="margin-top:16px;">{e(profile.description)}</p>
-        <div class="mono" style="margin-top:10px;">Quickstart CTA: <code>{e(profile.install_cmd)}</code></div>
       </div>
 
       <div class="card">
-        <h3>6-Pillar GrowthReadiness Breakdown</h3>
-        {pillar_bars}
+        <h2>Google Search &amp; AI Citation Preview</h2>
+        <div class="split-2">
+          <div class="serp-box">
+            <div class="serp-url">{e(serp_url_display)}</div>
+            <div class="serp-title">{e(profile.title_text or profile.tagline)}</div>
+            <p class="serp-desc">{e((profile.meta_desc_text or profile.description)[:160])}</p>
+          </div>
+          <div class="serp-box">
+            <div class="serp-url">AI Answer Citation Context ({'llms.txt Ready' if profile.has_llms_txt else 'Missing llms.txt'})</div>
+            <div class="serp-title" style="color:var(--ink);font-size:15px;">{e(profile.name)}</div>
+            <p class="serp-desc">{e(profile.description[:155])}</p>
+            <div class="tag-list">{schema_pills}</div>
+          </div>
+        </div>
       </div>
-    </div>
+    </section>
 
-    <div class="card">
-      <h3>Priority Findings ({len(audit['findings'])} Actionable Fixes)</h3>
-      {finding_cards}
-    </div>
-    {deep_diag_html}
-  </section>
+    <section id="p-findings" class="panel">
+      <div class="card">
+        <div class="sim-banner">
+          <div>
+            <strong>What-If Score Simulator</strong>
+            <div class="muted">Check off fixes below to preview your projected score before editing code.</div>
+          </div>
+          <div class="mono tabular" style="font-size:14px;font-weight:700;color:var(--accent);" id="sim-readout">
+            Projected: {score}/100 (Grade {e(grade)})
+          </div>
+        </div>
+        {finding_cards}
+      </div>
+    </section>
 
-  <section id="p-findings" class="panel">
-    <div class="card">
-      <h2>All Triggered Marketing, SEO, GEO & CRO Findings</h2>
-      <p class="muted">Run <code>growthpilot . --fix</code> to automatically scaffold missing <code>llms.txt</code>, <code>robots.txt</code>, <code>sitemap.xml</code>, Schema.org JSON-LD, and Launch Playbooks.</p>
-      {finding_cards}
-    </div>
-    {deep_diag_html}
-  </section>
+    <section id="p-xray" class="panel">
+      <div class="split-2">
+        <div class="card">
+          <h2>AI Bot Access Matrix</h2>
+          <p class="muted">Crawl permissions detected from <span class="mono">/robots.txt</span> (Crawl-delay: {profile.crawl_delay_s}s).</p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Crawler</th><th>Status</th><th>Role</th></tr></thead>
+              <tbody>{bot_rows}</tbody>
+            </table>
+          </div>
+        </div>
 
-  <section id="p-geo" class="panel">
-    <div class="card">
-      <div class="code-head"><h3>/llms.txt (AI Search & Answer Engine Index)</h3><button class="primary" onclick="copyBlob('llms', this)">Copy llms.txt</button></div>
-      <pre>{e(geo_pack['llms.txt'])}</pre>
-    </div>
-    <div class="card">
-      <div class="code-head"><h3>/robots.txt (Googlebot + OAI-SearchBot + PerplexityBot + ClaudeBot)</h3><button class="primary" onclick="copyBlob('robots', this)">Copy robots.txt</button></div>
-      <pre>{e(geo_pack['robots.txt'])}</pre>
-    </div>
-    <div class="card">
-      <div class="code-head"><h3>HTML Head & Schema.org JSON-LD Snippet</h3><button class="primary" onclick="copyBlob('head', this)">Copy Head Snippet</button></div>
-      <pre>{e(geo_pack['HEAD_TAGS.html'])}</pre>
-    </div>
-  </section>
+        <div class="card">
+          <h2>SSR Text Seen by Non-JS AI Bots</h2>
+          <p class="muted">Exact initial HTML text extracted without executing client JavaScript. Unmounted FAQ traps: <strong class="tabular">{profile.ssr_unmounted_faqs}</strong>.</p>
+          <div class="ssr-box">{e(ssr_preview_text)}</div>
+          <h3 style="margin-top:16px;">Detected Schema.org Entities</h3>
+          <div class="tag-list">{schema_pills}</div>
+        </div>
+      </div>
+      {f'<div class="card"><h2>Deep DOM &amp; Hydration Diagnostics</h2>{diag_alerts_html}</div>' if diag_alerts_html else ''}
+    </section>
 
-  <section id="p-launch" class="panel">
-    <div class="card">
-      <div class="code-head"><h3>Zero-to-One Multi-Channel Launch Playbook (Show HN, Product Hunt, X, LinkedIn, Email)</h3><button class="primary" onclick="copyBlob('launch', this)">Copy Launch Playbook</button></div>
-      <pre>{e(launch_md)}</pre>
-    </div>
-  </section>
+    <section id="p-routes" class="panel">
+      <div class="card">
+        <div class="code-head">
+          <div>
+            <h2 style="margin:0;">Multi-Page Crawl Telemetry</h2>
+            <div class="muted">{len(profile.routes)} routes discovered, {len(profile.page_audits)} audited, {len(profile.broken_routes)} broken.</div>
+          </div>
+          <input type="search" id="route-filter" placeholder="Filter routes..." oninput="filterRoutes(this.value)"
+            style="padding:7px 11px;border:0;border-radius:8px;background:var(--surface-subtle);color:var(--ink);font:inherit;font-size:13px;">
+        </div>
+        {routes_table_html}
+      </div>
+    </section>
 
-  <section id="p-pseo" class="panel">
-    <div class="card">
-      <h2>CRO Copywriting Score: {cro['overall_cro_score']}/100</h2>
-      <p class="muted">Clarity: {cro['clarity_score']}/100 • CTA Strength: {cro['cta_score']}/100 • Proof Density: {cro['proof_score']}/100 • Anti-Slop: {cro['anti_slop_score']}/100</p>
-      <h3>High-Converting Hero Rewrites</h3>
-      <div class="f-card"><strong>PAS (Problem-Agitate-Solve):</strong><br>{e(rewrites['pas_framework'])}</div>
-      <div class="f-card"><strong>JTBD (Jobs-To-Be-Done):</strong><br>{e(rewrites['jtbd_framework'])}</div>
-      <div class="f-card"><strong>Direct Metric Hero:</strong><br>{e(rewrites['direct_metric_hero'])}</div>
-    </div>
-    <div class="card">
-      <div class="code-head"><h3>Programmatic SEO & Comparison Matrix</h3><button class="primary" onclick="copyBlob('pseo', this)">Copy Programmatic SEO Plan</button></div>
-      <pre>{e(pseo_md)}</pre>
-    </div>
-  </section>
-</main>
+    <section id="p-workbench" class="panel">
+      <div class="card">
+        <h2>Deploy-Ready Asset Workbench</h2>
+        <p class="muted">Copy individual files or download directly into your repository root or <span class="mono">public/</span> folder.</p>
+        <div class="wb-bar">{artifact_buttons}</div>
+        <div class="code-head">
+          <div>
+            <strong id="wb-title">{e(artifacts[0][1])}</strong>
+            <span class="tag-pill" id="wb-badge" style="margin-left:8px;">{e(artifacts[0][2])}</span>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn" onclick="downloadCurrent()">Download File</button>
+            <button type="button" class="btn btn-primary" id="wb-copy-btn" onclick="copyCurrent(this)">Copy Content</button>
+          </div>
+        </div>
+        <pre class="code-view" id="wb-code">{e(artifacts[0][3])}</pre>
+      </div>
+    </section>
+
+    <section id="p-cro" class="panel">
+      <div class="card">
+        <h2>CRO &amp; Zero-Slop Copy Analysis ({cro['overall_cro_score']}/100)</h2>
+        <div class="cro-metrics">
+          <div><div class="kpi-label">Clarity</div><div class="kpi-val tabular">{cro['clarity_score']}/100</div></div>
+          <div><div class="kpi-label">CTA Strength</div><div class="kpi-val tabular">{cro['cta_score']}/100</div></div>
+          <div><div class="kpi-label">Proof Density</div><div class="kpi-val tabular">{cro['proof_score']}/100</div></div>
+          <div><div class="kpi-label">Anti-Slop</div><div class="kpi-val tabular">{cro['anti_slop_score']}/100</div></div>
+        </div>
+        <h3>Archetype-Matched Hero Rewrites ({e(profile.archetype)})</h3>
+        <div class="rewrite-card">
+          <div class="rewrite-label">PAS (Problem, Agitate, Solve)</div>
+          <div>{e(rewrites['pas_framework'])}</div>
+        </div>
+        <div class="rewrite-card">
+          <div class="rewrite-label">JTBD (Jobs To Be Done)</div>
+          <div>{e(rewrites['jtbd_framework'])}</div>
+        </div>
+        <div class="rewrite-card">
+          <div class="rewrite-label">Direct Metric Hero</div>
+          <div>{e(rewrites['direct_metric_hero'])}</div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="report-footer">{e(footer_note)}</footer>
+  </main>
+</div>
+
+<div class="cmd-overlay" id="cmd-overlay" onclick="if(event.target===this)closeCmd()">
+  <div class="cmd-dialog" role="dialog" aria-label="Quick navigation">
+    <input type="search" id="cmd-input" class="cmd-input" placeholder="Search tabs, rules, or artifacts..." oninput="renderCmdList(this.value)">
+    <div class="cmd-list" id="cmd-list"></div>
+  </div>
+</div>
 
 <script>
+  const BASE_SCORE = {score};
+  const CIRC = {circumference};
   const BLOBS = JSON.parse({safe_blobs_json});
+  let currentArt = "llms";
+
+  const CMD_ITEMS = [
+    {{ label: "Overview & 6-Pillar Radar", meta: "Tab", run: () => showTab("overview") }},
+    {{ label: "What-If Fix Simulator", meta: "Tab", run: () => showTab("findings") }},
+    {{ label: "AI Bot X-Ray & SSR View", meta: "Tab", run: () => showTab("xray") }},
+    {{ label: "Multi-Page Crawl Routes", meta: "Tab", run: () => showTab("routes") }},
+    {{ label: "CRO & Hero Rewrites", meta: "Tab", run: () => showTab("cro") }},
+    ...Object.keys(BLOBS).map(k => ({{
+      label: "Artifact: " + BLOBS[k].filename,
+      meta: BLOBS[k].badge,
+      run: () => {{ showTab("workbench"); selectArtifact(k); }}
+    }}))
+  ];
+
   function showTab(id) {{
-    ['overview', 'findings', 'geo', 'launch', 'pseo'].forEach(t => {{
-      document.getElementById('p-' + t).classList.toggle('active', t === id);
-      document.getElementById('t-' + t).classList.toggle('active', t === id);
+    ["overview", "findings", "xray", "routes", "workbench", "cro"].forEach(t => {{
+      const p = document.getElementById("p-" + t);
+      const n = document.getElementById("n-" + t);
+      if (p) p.classList.toggle("active", t === id);
+      if (n) n.classList.toggle("active", t === id);
     }});
   }}
-  async function copyBlob(key, btn) {{
-    const text = BLOBS[key] || '';
+
+  function gradeFor(s) {{
+    if (s >= 95) return "A+";
+    if (s >= 88) return "A";
+    if (s >= 78) return "B";
+    if (s >= 65) return "C";
+    if (s >= 50) return "D";
+    return "F";
+  }}
+
+  function recalcSimulation() {{
+    let gained = 0;
+    document.querySelectorAll(".sim-toggle").forEach(cb => {{
+      const row = cb.closest(".finding-row");
+      if (cb.checked) {{
+        gained += Number(cb.dataset.pts || 0);
+        if (row) row.classList.add("simulated");
+      }} else if (row) {{
+        row.classList.remove("simulated");
+      }}
+    }});
+    const proj = Math.min(100, BASE_SCORE + gained);
+    const g = gradeFor(proj);
+    const el = document.getElementById("sim-readout");
+    if (el) el.textContent = gained > 0
+      ? "Projected: " + proj + "/100 (Grade " + g + ", +" + gained + " pts)"
+      : "Projected: " + proj + "/100 (Grade " + g + ")";
+    const kpi = document.getElementById("kpi-score");
+    if (kpi) kpi.textContent = proj + "/100 (" + g + ")";
+    const gs = document.getElementById("gauge-score");
+    const gg = document.getElementById("gauge-grade");
+    const arc = document.getElementById("gauge-arc");
+    if (gs) gs.textContent = String(proj);
+    if (gg) gg.textContent = "Grade " + g;
+    if (arc) arc.setAttribute("stroke-dashoffset", (CIRC * (1 - proj / 100)).toFixed(2));
+  }}
+
+  function selectArtifact(key) {{
+    if (!BLOBS[key]) return;
+    currentArt = key;
+    document.querySelectorAll(".wb-tab").forEach(b => b.classList.toggle("active", b.dataset.art === key));
+    document.getElementById("wb-title").textContent = BLOBS[key].filename;
+    document.getElementById("wb-badge").textContent = BLOBS[key].badge;
+    document.getElementById("wb-code").textContent = BLOBS[key].content;
+  }}
+
+  async function copyCurrent(btn) {{
+    const text = (BLOBS[currentArt] && BLOBS[currentArt].content) || "";
     const orig = btn.textContent;
-    const done = () => {{ btn.textContent = 'Copied!'; setTimeout(() => btn.textContent = orig, 1600); }};
+    const done = () => {{ btn.textContent = "Copied"; setTimeout(() => btn.textContent = orig, 1500); }};
     try {{
       if (navigator.clipboard && window.isSecureContext) {{
         await navigator.clipboard.writeText(text);
@@ -2331,22 +3298,90 @@ def render_html_dashboard(
         return;
       }}
     }} catch {{}}
-    try {{
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      if (document.execCommand('copy')) {{
-        document.body.removeChild(ta);
-        done();
-        return;
-      }}
-      document.body.removeChild(ta);
-    }} catch {{}}
-    window.prompt('Copy content:', text);
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+    done();
   }}
+
+  function downloadCurrent() {{
+    const item = BLOBS[currentArt];
+    if (!item) return;
+    const blob = new Blob([item.content], {{ type: "text/plain;charset=utf-8" }});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = item.filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }}
+
+  function filterRoutes(q) {{
+    const needle = q.trim().toLowerCase();
+    document.querySelectorAll("#routes-table tbody tr").forEach(tr => {{
+      tr.style.display = tr.textContent.toLowerCase().includes(needle) ? "" : "none";
+    }});
+  }}
+
+  function toggleTheme() {{
+    const cur = document.documentElement.getAttribute("data-theme") || "light";
+    const next = cur === "light" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", next);
+    const btn = document.getElementById("theme-btn");
+    if (btn) btn.textContent = next === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode";
+    try {{ localStorage.setItem("gp-theme", next); }} catch {{}}
+  }}
+
+  function openCmd() {{
+    document.getElementById("cmd-overlay").classList.add("open");
+    const inp = document.getElementById("cmd-input");
+    inp.value = "";
+    renderCmdList("");
+    setTimeout(() => inp.focus(), 20);
+  }}
+
+  function closeCmd() {{
+    document.getElementById("cmd-overlay").classList.remove("open");
+  }}
+
+  function renderCmdList(q) {{
+    const needle = q.trim().toLowerCase();
+    const list = document.getElementById("cmd-list");
+    list.innerHTML = "";
+    CMD_ITEMS.filter(i => i.label.toLowerCase().includes(needle) || i.meta.toLowerCase().includes(needle)).forEach(item => {{
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "cmd-item";
+      b.innerHTML = "<span>" + item.label + "</span><span class='muted'>" + item.meta + "</span>";
+      b.onclick = () => {{ item.run(); closeCmd(); }};
+      list.appendChild(b);
+    }});
+  }}
+
+  document.addEventListener("keydown", e => {{
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {{
+      e.preventDefault();
+      openCmd();
+    }} else if (e.key === "Escape") {{
+      closeCmd();
+    }}
+  }});
+
+  try {{
+    const saved = localStorage.getItem("gp-theme");
+    if (saved === "dark") {{
+      document.documentElement.setAttribute("data-theme", "dark");
+      const btn = document.getElementById("theme-btn");
+      if (btn) btn.textContent = "Switch to Light Mode";
+    }}
+  }} catch {{}}
 </script>
 </body>
 </html>
@@ -2688,6 +3723,444 @@ def run_mcp_stdio_server() -> int:
     return 0
 
 
+def _render_live_studio_shell() -> str:
+    """Render the zero-dependency Live Studio web UI served by `growthpilot --serve`."""
+    return f"""<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GrowthPilot Live Studio (v{VERSION})</title>
+<style>
+  :root {{
+    --bg: #f7f8f6;
+    --surface: #ffffff;
+    --surface-subtle: #eff3f0;
+    --ink: #102019;
+    --ink-muted: #4b5f56;
+    --border: #d9e2dc;
+    --accent: #0b7a53;
+    --accent-soft: #e3f4ec;
+    --danger: #b91c1c;
+    --danger-soft: #fee2e2;
+    --font-sans: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }}
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0;
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }}
+  header {{
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }}
+  .brand {{ display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }}
+  .mark {{
+    width: 28px; height: 28px; border-radius: 7px; background: var(--accent); color: #fff;
+    display: grid; place-items: center; font-size: 12px; font-weight: 800;
+  }}
+  .scan-bar {{
+    flex: 1;
+    min-width: 280px;
+    max-width: 720px;
+    display: flex;
+    gap: 8px;
+  }}
+  .scan-input {{
+    flex: 1;
+    padding: 9px 13px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface-subtle);
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+  }}
+  .scan-btn {{
+    padding: 9px 16px;
+    border: 1px solid var(--accent);
+    border-radius: 9px;
+    background: var(--accent);
+    color: #fff;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }}
+  .scan-btn:disabled {{ opacity: 0.6; cursor: wait; }}
+  .scan-btn-sec {{
+    padding: 9px 13px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }}
+  .status-bar {{
+    padding: 8px 24px;
+    font-size: 13px;
+    color: var(--ink-muted);
+    background: var(--surface-subtle);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }}
+  .status-bar.error {{ background: var(--danger-soft); color: var(--danger); }}
+  .stage {{ flex: 1; display: flex; flex-direction: column; }}
+  .empty {{
+    max-width: 680px;
+    margin: 64px auto;
+    padding: 0 20px;
+    text-align: center;
+  }}
+  .empty h1 {{ font-size: 32px; letter-spacing: -0.03em; margin: 0 0 10px; }}
+  .empty p {{ color: var(--ink-muted); margin: 0 0 22px; }}
+  .chips {{ display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }}
+  iframe {{ width: 100%; flex: 1; border: 0; min-height: calc(100vh - 110px); display: none; }}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="mark">GP</span><span>GrowthPilot Live Studio</span></div>
+  <form class="scan-bar" id="scan-form">
+    <input class="scan-input" id="target-input" type="text" placeholder="Paste https://yoursite.com, local repo path, or --demo" value="--demo" required>
+    <button class="scan-btn" id="scan-btn" type="submit">Run X-Ray Audit</button>
+    <button class="scan-btn-sec" type="button" onclick="runTarget('--demo')">Demo</button>
+  </form>
+  <div style="font-family:var(--font-mono);font-size:12px;color:var(--ink-muted);">REST /api/audit &middot; MCP /mcp</div>
+</header>
+<div class="status-bar" id="status-bar">
+  <span id="status-text">Ready. SSRF protection and per-IP rate limiting active.</span>
+  <span style="font-family:var(--font-mono);">v{VERSION}</span>
+</div>
+<main class="stage">
+  <section class="empty" id="empty-state">
+    <h1>Live SEO, GEO &amp; AI-Bot X-Ray</h1>
+    <p>Audit any public URL or local codebase across 18 deterministic rules, inspect what GPTBot and ClaudeBot see in SSR HTML, simulate score fixes, and export all deployable files.</p>
+    <div class="chips">
+      <button class="scan-btn-sec" type="button" onclick="runTarget('--demo')">Try PulseForge SaaS Demo</button>
+      <button class="scan-btn-sec" type="button" onclick="runTarget('https://codesphere-u.github.io/growthpilot/')">Scan GrowthPilot Docs</button>
+    </div>
+  </section>
+  <iframe id="report-frame" title="GrowthPilot Audit Command Center"></iframe>
+</main>
+<script>
+  const form = document.getElementById("scan-form");
+  const inp = document.getElementById("target-input");
+  const btn = document.getElementById("scan-btn");
+  const statusBar = document.getElementById("status-bar");
+  const statusText = document.getElementById("status-text");
+  const emptyState = document.getElementById("empty-state");
+  const frame = document.getElementById("report-frame");
+
+  async function runTarget(target) {{
+    inp.value = target;
+    btn.disabled = true;
+    btn.textContent = "Scanning...";
+    statusBar.classList.remove("error");
+    statusText.textContent = "Auditing " + target + "...";
+    try {{
+      const res = await fetch("/api/audit", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{ target, include_html: true }})
+      }});
+      const data = await res.json();
+      if (!res.ok) {{
+        throw new Error(data.error || ("HTTP " + res.status));
+      }}
+      emptyState.style.display = "none";
+      frame.style.display = "block";
+      frame.srcdoc = data.html_report || "";
+      statusText.textContent = "Completed " + data.target + " — Score " + data.score + "/100 (Grade " + data.grade + ")" + (data.cached ? " [cached]" : "");
+    }} catch (err) {{
+      statusBar.classList.add("error");
+      statusText.textContent = "Audit error: " + (err && err.message ? err.message : String(err));
+    }} finally {{
+      btn.disabled = false;
+      btn.textContent = "Run X-Ray Audit";
+    }}
+  }}
+
+  form.addEventListener("submit", e => {{
+    e.preventDefault();
+    const val = inp.value.trim();
+    if (val) runTarget(val);
+  }});
+</script>
+</body>
+</html>
+"""
+
+
+class _LiveStudioState:
+    """Thread-safe TTL audit cache and sliding-window per-IP rate limiter for --serve mode."""
+
+    def __init__(self, *, allow_private_net: bool = False, cache_ttl_s: int = 300, max_rpm: int = 30) -> None:
+        self.allow_private_net = allow_private_net
+        self.cache_ttl_s = cache_ttl_s
+        self.max_rpm = max_rpm
+        self.started_at = time.monotonic()
+        self._lock = threading.Lock()
+        self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._requests_by_ip: dict[str, list[float]] = {}
+
+    def check_rate_limit(self, client_ip: str) -> bool:
+        now = time.monotonic()
+        cutoff = now - 60.0
+        with self._lock:
+            hits = [ts for ts in self._requests_by_ip.get(client_ip, []) if ts >= cutoff]
+            if len(hits) >= self.max_rpm:
+                self._requests_by_ip[client_ip] = hits
+                return False
+            hits.append(now)
+            self._requests_by_ip[client_ip] = hits
+            return True
+
+    def get_cached(self, key: str) -> dict[str, Any] | None:
+        now = time.monotonic()
+        with self._lock:
+            entry = self._cache.get(key)
+            if entry is None:
+                return None
+            expires_at, payload = entry
+            if now >= expires_at:
+                self._cache.pop(key, None)
+                return None
+            return dict(payload)
+
+    def put_cached(self, key: str, payload: dict[str, Any]) -> None:
+        now = time.monotonic()
+        with self._lock:
+            if len(self._cache) >= 128:
+                oldest_key = min(self._cache, key=lambda k: self._cache[k][0])
+                self._cache.pop(oldest_key, None)
+            self._cache[key] = (now + self.cache_ttl_s, dict(payload))
+
+    def cache_size(self) -> int:
+        with self._lock:
+            return len(self._cache)
+
+
+def _create_live_server(
+    host: str,
+    port: int,
+    *,
+    allow_private_net: bool = False,
+) -> ThreadingHTTPServer:
+    """Create a ThreadingHTTPServer serving the Live Studio UI, REST API, and Streamable HTTP MCP."""
+    state = _LiveStudioState(allow_private_net=allow_private_net)
+    studio_html = _render_live_studio_shell().encode("utf-8")
+    website_dir = Path(__file__).resolve().parents[3] / "website"
+    mime_map = {
+        ".html": "text/html; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".js": "application/javascript; charset=utf-8",
+        ".svg": "image/svg+xml",
+        ".json": "application/json; charset=utf-8",
+        ".webmanifest": "application/manifest+json; charset=utf-8",
+        ".txt": "text/plain; charset=utf-8",
+        ".xml": "application/xml; charset=utf-8",
+    }
+
+    class _GrowthPilotHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+        def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_OPTIONS(self) -> None:  # noqa: N802
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.end_headers()
+
+        def _read_json_body(self) -> dict[str, Any]:
+            raw_len = self.headers.get("Content-Length", "0")
+            try:
+                length = int(raw_len)
+            except ValueError as err:
+                raise ValueError("Invalid Content-Length header") from err
+            if length < 0 or length > 256_000:
+                raise ValueError("Request body exceeds 256 KB limit")
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            parsed = json.loads(raw.decode("utf-8", errors="ignore") or "{}")
+            if not isinstance(parsed, dict):
+                raise ValueError("Expected JSON object payload")
+            return parsed
+
+        def do_GET(self) -> None:  # noqa: N802
+            path = urllib.parse.urlparse(self.path).path
+            if path == "/api/health":
+                self._send_json(
+                    200,
+                    {
+                        "status": "ok",
+                        "tool": "growthpilot",
+                        "version": VERSION,
+                        "uptime_s": round(time.monotonic() - state.started_at, 1),
+                        "cache_entries": state.cache_size(),
+                    },
+                )
+                return
+            if path == "/studio-shell":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(studio_html)))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(studio_html)
+                return
+            if website_dir.is_dir():
+                rel = "index.html" if path in {"/", "/index.html"} else path.lstrip("/")
+                cand = (website_dir / rel).resolve()
+                if str(cand).startswith(str(website_dir.resolve())) and cand.is_file():
+                    data = cand.read_bytes()
+                    ctype = mime_map.get(cand.suffix.lower(), "application/octet-stream")
+                    self.send_response(200)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+            if path in {"/", "/index.html"}:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(studio_html)))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(studio_html)
+                return
+            self._send_json(404, {"error": f"Not found: {path}"})
+
+        def do_POST(self) -> None:  # noqa: N802
+            client_ip = str(self.client_address[0]) if self.client_address else "unknown"
+            if not state.check_rate_limit(client_ip):
+                self._send_json(429, {"error": "Rate limit exceeded (max 30 requests per minute per IP)"})
+                return
+
+            path = urllib.parse.urlparse(self.path).path
+            try:
+                body = self._read_json_body()
+            except (ValueError, json.JSONDecodeError) as exc:
+                self._send_json(400, {"error": str(exc)})
+                return
+
+            if path == "/api/analyze-copy":
+                res = analyze_copy_cro(
+                    str(body.get("text") or ""),
+                    str(body.get("product_name") or "Your Product"),
+                    archetype=str(body.get("archetype") or "devtools"),
+                )
+                self._send_json(200, res)
+                return
+
+            if path == "/mcp":
+                mcp_resp = handle_mcp_request(body)
+                if mcp_resp is None:
+                    self.send_response(204)
+                    self.end_headers()
+                else:
+                    self._send_json(200, mcp_resp)
+                return
+
+            if path == "/api/audit":
+                target_str = str(body.get("target") or "--demo").strip()
+                site_url = str(body["site_url"]).strip() if isinstance(body.get("site_url"), str) and body["site_url"].strip() else None
+                max_pages = max(1, min(50, int(body.get("max_pages") or 10)))
+                include_html = bool(body.get("include_html", False))
+                cache_key = f"{target_str}|{site_url or ''}|{max_pages}|{include_html}"
+
+                cached = state.get_cached(cache_key)
+                if cached is not None:
+                    cached["cached"] = True
+                    self._send_json(200, cached)
+                    return
+
+                try:
+                    if target_str == "--demo":
+                        prof = build_demo_profile()
+                    elif target_str.startswith(("http://", "https://")):
+                        prof = scan_live_url(
+                            target_str,
+                            site_url_override=site_url,
+                            max_pages=max_pages,
+                            allow_private_net=state.allow_private_net,
+                        )
+                    else:
+                        t_path = Path(target_str)
+                        if not t_path.exists() or (t_path.is_dir() and _is_unsafe_broad_root(t_path)):
+                            raise ValueError(f"Unsafe or missing target path: {target_str}")
+                        prof = scan_directory(t_path if t_path.is_dir() else t_path.parent, site_url_override=site_url)
+
+                    audit = evaluate_profile(prof)
+                    geo_pack = generate_geo_seo_pack(prof)
+                    payload: dict[str, Any] = dict(audit)
+                    payload["geo_pack"] = geo_pack
+                    payload["source"] = "local-python-engine"
+                    if include_html:
+                        launch_md = generate_launch_kit(prof)
+                        pseo_md = generate_programmatic_seo(prof)
+                        payload["html_report"] = render_html_dashboard(audit, prof, geo_pack, launch_md, pseo_md)
+                    state.put_cached(cache_key, payload)
+                    payload["cached"] = False
+                    self._send_json(200, payload)
+                except ValueError as val_err:
+                    self._send_json(400, {"error": str(val_err)})
+                except Exception as exc:
+                    self._send_json(500, {"error": f"Audit failed: {exc}"})
+                return
+
+            self._send_json(404, {"error": f"Not found: {path}"})
+
+    return ThreadingHTTPServer((host, port), _GrowthPilotHandler)
+
+
+def run_http_server(host: str = "127.0.0.1", port: int = 8787, *, allow_private_net: bool = False) -> int:
+    """Start the zero-dependency GrowthPilot Live Studio, REST API, and Streamable HTTP MCP server."""
+    server = _create_live_server(host, port, allow_private_net=allow_private_net)
+    print(f"GrowthPilot v{VERSION} Live Studio & Streamable MCP Server listening on http://{host}:{port}")
+    print(f"  Live Studio UI:      http://{host}:{port}/")
+    print(f"  REST Audit API:      POST http://{host}:{port}/api/audit")
+    print(f"  Streamable HTTP MCP: POST http://{host}:{port}/mcp")
+    print(f"  Health Probe:        GET  http://{host}:{port}/api/health")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="growthpilot",
@@ -2708,14 +4181,21 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--site-url", type=str, default=None, help="Canonical site URL (e.g. https://yourproduct.com)")
     p.add_argument("--analyze-copy", type=str, default=None, help="Score and rewrite a headline or landing page copy string")
     p.add_argument("--mcp", action="store_true", help="Start the Model Context Protocol (MCP) stdio server")
+    p.add_argument("--serve", action="store_true", help="Start the Live Studio web UI, REST API & Streamable HTTP MCP server")
+    p.add_argument("--host", type=str, default="127.0.0.1", help="Bind host for --serve mode (default: 127.0.0.1)")
+    p.add_argument("--port", type=int, default=8787, help="Bind port for --serve mode (default: 8787)")
+    p.add_argument("--max-pages", type=int, default=15, help="Maximum internal subpages to crawl on live URLs (default: 15, max: 200)")
+    p.add_argument("--concurrency", type=int, default=6, help="Concurrent HTTP workers for live subpage crawling (default: 6)")
+    p.add_argument("--config", type=Path, default=None, help="Optional path to enterprise growthpilot.config.json")
+    p.add_argument("--allow-private-net", action="store_true", help="Allow scanning localhost or RFC1918 private IPs (disables SSRF guard)")
     p.add_argument("--output-dir", type=Path, default=Path("growthpilot-out"), help="Output directory (default: ./growthpilot-out)")
     p.add_argument("--sarif", type=Path, default=None, help="Write SARIF 2.1.0 report to the given file path")
     p.add_argument("--json", action="store_true", help="Print full JSON audit & generated pack summary to stdout")
-    p.add_argument("--min-score", type=int, default=0, help="Fail with exit code 1 if score is below threshold (0-100)")
+    p.add_argument("--min-score", type=int, default=None, help="Fail with exit code 1 if score is below threshold (0-100)")
     p.add_argument(
         "--fail-on",
         choices=("none", "low", "medium", "high", "critical"),
-        default="none",
+        default=None,
         help="Fail with exit code 1 if any finding meets or exceeds severity",
     )
     p.add_argument("--allow-home", action="store_true", help="Allow scanning the home directory or filesystem root")
@@ -2738,6 +4218,9 @@ def _open_in_browser(html_path: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
+    if args.serve:
+        return run_http_server(args.host, args.port, allow_private_net=args.allow_private_net)
+
     if args.mcp or args.target == "mcp":
         return run_mcp_stdio_server()
 
@@ -2759,12 +4242,40 @@ def main(argv: list[str] | None = None) -> int:
             print(f"    Metric: {cro_res['rewrites']['direct_metric_hero']}")
         return 0
 
+    target_dir_for_cfg: Path | None = None
+    if args.target and not args.target.startswith(("http://", "https://")):
+        cand_p = Path(args.target)
+        if cand_p.exists():
+            target_dir_for_cfg = cand_p if cand_p.is_dir() else cand_p.parent
+    cfg = load_enterprise_config(args.config, target_dir_for_cfg)
+
+    effective_site_url: str | None = args.site_url or (str(cfg["site_url"]) if isinstance(cfg.get("site_url"), str) else None)
+    effective_max_pages = int(cfg["max_pages"]) if isinstance(cfg.get("max_pages"), int) and args.max_pages == 15 else args.max_pages
+    effective_concurrency = int(cfg["concurrency"]) if isinstance(cfg.get("concurrency"), int) and args.concurrency == 6 else args.concurrency
+    effective_min_score = args.min_score if args.min_score is not None else int(cfg.get("min_score", 0))
+    effective_fail_on = args.fail_on if args.fail_on is not None else str(cfg.get("fail_on", "none"))
+    if effective_fail_on not in SEVERITY_ORDER:
+        effective_fail_on = "none"
+    disabled_rules = {str(r).upper() for r in cfg.get("disabled_rules", [])} if isinstance(cfg.get("disabled_rules"), list) else set()
+    custom_slop = [str(w) for w in cfg.get("custom_slop_words", [])] if isinstance(cfg.get("custom_slop_words"), list) else []
+    white_label = cfg.get("white_label") if isinstance(cfg.get("white_label"), dict) else None
+
     fixed_files: list[str] = []
     if args.demo:
         profile = build_demo_profile()
     elif args.target is not None:
         if args.target.startswith(("http://", "https://")):
-            profile = scan_live_url(args.target, site_url_override=args.site_url)
+            try:
+                profile = scan_live_url(
+                    args.target,
+                    site_url_override=effective_site_url,
+                    max_pages=effective_max_pages,
+                    concurrency=effective_concurrency,
+                    allow_private_net=args.allow_private_net,
+                )
+            except ValueError as ssrf_err:
+                print(f"growthpilot: {ssrf_err}", file=sys.stderr)
+                return 2
         else:
             t_path = Path(args.target)
             if not t_path.exists():
@@ -2778,19 +4289,19 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return 2
             scan_root = t_path if t_path.is_dir() else t_path.parent
-            profile = scan_directory(scan_root, site_url_override=args.site_url)
+            profile = scan_directory(scan_root, site_url_override=effective_site_url)
             if args.fix:
                 fixed_files = apply_marketing_fixes(scan_root, profile)
-                profile = scan_directory(scan_root, site_url_override=args.site_url)
+                profile = scan_directory(scan_root, site_url_override=effective_site_url)
     else:
         print(
             "growthpilot: pass a project path (e.g. `growthpilot .`), a URL (`growthpilot https://example.com`), "
-            "`--demo`, or `--mcp`.",
+            "`--demo`, `--serve`, or `--mcp`.",
             file=sys.stderr,
         )
         return 2
 
-    audit = evaluate_profile(profile)
+    audit = evaluate_profile(profile, disabled_rules=disabled_rules, custom_slop_words=custom_slop)
     geo_pack = generate_geo_seo_pack(profile)
     launch_md = generate_launch_kit(profile)
     pseo_md = generate_programmatic_seo(profile)
@@ -2817,7 +4328,10 @@ def main(argv: list[str] | None = None) -> int:
             "PROGRAMMATIC_SEO.md",
         ]
 
-    html_path.write_text(render_html_dashboard(audit, profile, geo_pack, launch_md, pseo_md), encoding="utf-8")
+    html_path.write_text(
+        render_html_dashboard(audit, profile, geo_pack, launch_md, pseo_md, white_label=white_label),
+        encoding="utf-8",
+    )
     md_path.write_text(render_markdown_report(audit, fixed_files), encoding="utf-8")
     launch_path.write_text(launch_md, encoding="utf-8")
     pseo_path.write_text(pseo_md, encoding="utf-8")
@@ -2843,10 +4357,10 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(format_terminal_report(audit, html_path, launch_path, pseo_path, json_path, fixed_files, md_path=md_path))
 
-    if audit["score"] < args.min_score:
+    if audit["score"] < effective_min_score:
         return 1
-    if args.fail_on != "none":
-        threshold = SEVERITY_ORDER[args.fail_on]
+    if effective_fail_on != "none":
+        threshold = SEVERITY_ORDER[effective_fail_on]
         if any(SEVERITY_ORDER[f["severity"]] >= threshold for f in audit["findings"]):
             return 1
     return 0

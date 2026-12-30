@@ -4,16 +4,17 @@
 
 <br />
 
-[![Release](https://img.shields.io/github/v/release/codesphere-u/growthpilot?style=flat-square&color=0ea5e9)](https://github.com/codesphere-u/growthpilot/releases)
+[![Release](https://img.shields.io/github/v/release/codesphere-u/growthpilot?style=flat-square&color=0b7a53)](https://github.com/codesphere-u/growthpilot/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/codesphere-u/growthpilot/ci.yml?style=flat-square&label=CI)](https://github.com/codesphere-u/growthpilot/actions/workflows/ci.yml)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab?style=flat-square)](https://www.python.org/downloads/)
-[![Dependencies](https://img.shields.io/badge/dependencies-0%20(stdlib%20only)-10b981?style=flat-square)](pyproject.toml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-8b5cf6?style=flat-square)](LICENSE)
-[![MCP Ready](https://img.shields.io/badge/MCP-6%20Native%20Tools-f59e0b?style=flat-square)](docs/MCP_AND_AGENTS.md)
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-GrowthPilot%20Action-0b7a53?style=flat-square&logo=github)](https://github.com/marketplace/actions/growthpilot-autonomous-seo-geo-aeo-cro-marketing-auditor)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-0369a1?style=flat-square)](https://www.python.org/downloads/)
+[![Dependencies](https://img.shields.io/badge/dependencies-0%20(stdlib%20only)-0b7a53?style=flat-square)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-102019?style=flat-square)](LICENSE)
+[![MCP Ready](https://img.shields.io/badge/MCP-stdio%20%2B%20Streamable%20HTTP-0369a1?style=flat-square)](docs/MCP_AND_AGENTS.md)
 
-**Turn any codebase or live URL from zero marketing into full-stack Technical SEO, GEO / AI Search (`llms.txt`), Schema.org JSON-LD, CRO copywriting, and a tailored launch engine — locally, deterministically, and in seconds.**
+**Scan any live website directly in the browser or audit any codebase locally across 18 deterministic SEO, GEO/AEO (`llms.txt`), AI-Bot X-Ray, Schema.org, and CRO rules — generating 12 deploy-ready marketing assets in under a second.**
 
-[**Live Website & Interactive Studio**](https://codesphere-u.github.io/growthpilot/) • [Getting Started](docs/GETTING_STARTED.md) • [Why GrowthPilot](#why-growthpilot-is-worth-it) • [Quick Start](#quick-start-by-persona) • [Live URL Proof](#real-world-proof-funagigscom-case-study) • [MCP & Agents](docs/MCP_AND_AGENTS.md) • [Architecture](docs/ARCHITECTURE.md)
+[**Live Web URL Scanner & Studio**](https://codesphere-u.github.io/growthpilot/) • [Getting Started](docs/GETTING_STARTED.md) • [Quick Start](#quick-start-by-persona) • [Enterprise & Hosting](#enterprise-features--cloud-hosting-v150) • [GitHub Marketplace Action](#4-cicd--github-marketplace-action-sarif--job-summary) • [MCP & Agents](docs/MCP_AND_AGENTS.md) • [Architecture](docs/ARCHITECTURE.md)
 
 </div>
 
@@ -25,16 +26,17 @@ Most developer tools, SaaS products, and marketplaces launch invisibly. Builders
 
 Paid SEO suites charge \$99–\$499/month just to list warnings without generating a single file or headline rewrite. Generic LLM prompts hallucinate schema fields, miss client-bundled FAQ bugs, and flood hero copy with empty buzzwords. **GrowthPilot fixes both problems in one zero-dependency tool:**
 
-| Capability | Traditional SEO Tools | Generic LLM Chat | **GrowthPilot `v1.4.4`** |
+| Capability | Traditional SEO Tools | Generic LLM Chat | **GrowthPilot `v1.5.0`** |
 | :--- | :--- | :--- | :--- |
-| **Deterministic 0–100 Grading** | Vague "health %" | Non-reproducible guessing | **6 weighted pillars & 18 rules (`MKT001`–`MKT018`)** with exact point weights |
-| **Audits Both Code & Live Sites** | Live URLs only (paid quota) | Manual copy-paste | **Local repo scan + multi-page live URL crawler (up to 7 subpages)** |
-| **AI Search / GEO (`llms.txt`)** | Usually missing | Generic placeholders | **Generates spec-compliant `llms.txt` & `llms-full.txt`** from real routes & FAQs |
-| **Client JS Bundle FAQ Detection** | Blind to unmounted FAQs | Cannot inspect bundles | **Inspects Next.js client JS chunks** to extract & flag FAQ answers hidden from crawlers |
+| **No-Install Live Web Scanner** | Login + credit card required | Cannot crawl sites | **Paste any URL on the homepage** for instant 18-rule audit, AI-Bot X-Ray & deploy files |
+| **Deterministic 0–100 Grading** | Vague "health %" | Non-reproducible guessing | **6 weighted pillars & 18 rules (`MKT001`–`MKT018`)** with exact point weights + What-If simulator |
+| **Audits Both Code & Live Sites** | Live URLs only (paid quota) | Manual copy-paste | **Local repo scan + concurrent SSRF-safe live crawler** (up to 200 subpages + sitemap indexes) |
+| **AI Search / GEO (`llms.txt`)** | Usually missing | Generic placeholders | **Generates spec-compliant `llms.txt` & `llms-full.txt`** + `robots.txt` AI-bot permission matrix |
+| **Client JS Bundle FAQ Detection** | Blind to unmounted FAQs | Cannot inspect bundles | **Inspects Next.js client JS chunks** to extract & flag FAQ answers hidden from non-JS crawlers |
 | **Ready-to-Deploy Code Assets** | Advice only | Incomplete snippets | **Writes `HEAD_TAGS.html`, `SEO_SCHEMA.jsonld`, `robots.txt`, `sitemap.xml`, `manifest.webmanifest`** |
-| **Archetype-Aware Strategy** | Generic checklists | One-size-fits-all advice | **Tailored to DevTools, B2B SaaS, Marketplaces, or E-Commerce** |
-| **CI/CD Quality Gates** | Not built for PRs | Manual only | **GitHub Action + SARIF 2.1.0 upload** (`min-score` & `fail-on`) |
-| **Privacy, Cost & Runtime** | Cloud SaaS / API fees | Sends IP to third parties | **100% Python stdlib, \$0 cost, zero API keys, zero telemetry** |
+| **Enterprise & Agency Governance** | $500–$2,500/mo add-ons | Not configurable | **`growthpilot.config.json`** (rule suppression, custom slop terms, white-label HTML reports) |
+| **CI/CD & GitHub Marketplace** | Not built for PRs | Manual only | **GitHub Action + Job Summary + SARIF 2.1.0** (`min-score`, `fail-on`, `max-pages`, `config`) |
+| **Live Studio + Dual MCP Server** | Closed SaaS | N/A | **`growthpilot --serve`** (Web UI + REST API + Streamable HTTP MCP) & **`--mcp`** (stdio) |
 
 ---
 
@@ -156,9 +158,9 @@ Preview the complete output offline in 1 second using the built-in SaaS sample p
 growthpilot --demo --output-dir /tmp/growthpilot-demo --open
 ```
 
-### 4. CI/CD & DevSecOps (GitHub Actions + SARIF Code Scanning)
+### 4. CI/CD & GitHub Marketplace Action (SARIF + Job Summary)
 
-Fail pull requests if your marketing/discoverability score drops or high-severity gaps appear, and upload findings to GitHub Code Scanning:
+Add the official **GrowthPilot GitHub Action** to fail pull requests when your SEO/GEO score drops, emit `score`/`grade`/`critical_high_count` outputs even on failure, automatically publish a Markdown scorecard to the **GitHub Job Summary**, and upload SARIF 2.1.0 alerts to GitHub Code Scanning:
 
 ```yaml
 name: Marketing & SEO Quality Gate
@@ -174,9 +176,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: codesphere-u/growthpilot@v1
+        id: audit
         with:
           target: "."
           site-url: "https://yoursite.com"
+          max-pages: "25"
           min-score: "80"
           fail-on: "high"
           sarif-file: "growthpilot.sarif"
@@ -185,6 +189,22 @@ jobs:
         with:
           sarif_file: growthpilot.sarif
 ```
+
+---
+
+## Enterprise Features & Cloud Hosting (`v1.5.0`)
+
+- **Live Web Scanner & Studio (`--serve`)**: Launch a zero-dependency local or containerized Live Studio UI + REST API (`POST /api/audit`, `GET /api/health`) + **Streamable HTTP MCP (`POST /mcp`)** with built-in SSRF protection, 300s TTL response caching, and per-IP rate limiting:
+
+```bash
+growthpilot --serve --host 0.0.0.0 --port 8787
+```
+
+- **Enterprise Configuration (`growthpilot.config.json`)**: Standardize rule suppressions (`disabled_rules`), brand-specific forbidden copy (`custom_slop_words`), crawl limits (`max_pages`, `concurrency`), CI gates (`min_score`, `fail_on`), and **white-label report branding** (`white_label.brand_name`, `accent_color`, `footer_note`).
+- **One-Click Cloud Deployment**:
+  - **Vercel (`vercel.json` + `api/audit.py`)**: Serves `website/` on Vercel's global Edge CDN while running `/api/audit`, `/api/health`, and `/mcp` on Python Serverless Functions with zero CORS restrictions.
+  - **Cloudflare Workers (`edge-scanner/`)**: Deploy `edge-scanner/worker.js` via Wrangler for ultra-low-cost global edge scanning at millions of requests/month.
+  - **Docker (`Dockerfile`)**: Hardened non-root (`UID 10001`) container with built-in `/api/health` check for Cloud Run, Fly.io, AWS ECS, or Kubernetes.
 
 ---
 

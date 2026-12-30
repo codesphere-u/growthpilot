@@ -6,13 +6,17 @@
       caption: "uv tool install git+https://github.com/codesphere-u/growthpilot",
       command: "uv tool install git+https://github.com/codesphere-u/growthpilot && growthpilot .",
     },
+    serve: {
+      caption: "growthpilot --serve --port 8787",
+      command: "uvx --from git+https://github.com/codesphere-u/growthpilot@v1 growthpilot --serve --port 8787",
+    },
     agent: {
       caption: "npx skills add codesphere-u/growthpilot",
       command: "npx skills add codesphere-u/growthpilot",
     },
     mcp: {
       caption: "growthpilot --mcp",
-      command: "growthpilot --mcp --path /path/to/repo",
+      command: "uvx --from git+https://github.com/codesphere-u/growthpilot@v1 growthpilot --mcp",
     },
     ci: {
       caption: "uses: codesphere-u/growthpilot@v1",
@@ -223,7 +227,7 @@ Generated 12 deploy-ready files in 0.8s with 0 external dependencies.`,
     llmsfull: {
       title: "llms-full.txt — Complete Machine-Readable Brief",
       badge: "GEO / AEO",
-      code: `# GrowthPilot Complete Context (v1.4.4)\nCLI Flags: --live URL, --site-url, --min-score, --sarif, --mcp, --json\nDependencies: None (Python 3.10+ stdlib only)\nLicense: MIT\nOutputs: 12 deployable assets under growthpilot-out/ or website root.`,
+      code: `# GrowthPilot Complete Context (v1.5.0)\nCLI Flags: <url-or-dir>, --serve, --max-pages, --site-url, --min-score, --sarif, --mcp, --json\nDependencies: None (Python 3.10+ stdlib only)\nLicense: MIT\nOutputs: 12 deployable assets under growthpilot-out/ or website root.`,
     },
     sarif: {
       title: "growthpilot.sarif — GitHub Code Scanning 2.1.0",
@@ -1050,8 +1054,34 @@ Generated 12 deploy-ready files in 0.8s with 0 external dependencies.`,
     }
   }
 
+  function initThemeToggle() {
+    const btn = $("#site-theme-toggle");
+    function apply(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      if (btn) btn.textContent = theme === "dark" ? "Light" : "Dark";
+    }
+    try {
+      const saved = localStorage.getItem("gp-site-theme");
+      if (saved === "dark" || saved === "light") apply(saved);
+    } catch {
+      // ignore storage errors
+    }
+    if (!btn) return;
+    btn.addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme") || "light";
+      const next = cur === "dark" ? "light" : "dark";
+      apply(next);
+      try {
+        localStorage.setItem("gp-site-theme", next);
+      } catch {
+        // ignore storage errors
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     normalizeCleanUrl();
+    initThemeToggle();
     initCTA();
     initHomePreview();
     initCopyButtons();

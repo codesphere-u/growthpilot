@@ -1,18 +1,19 @@
 ---
 name: growthpilot
 description: Autonomous Zero-to-One Marketing, Technical SEO, GEO/AEO (llms.txt & AI Search), Conversion Rate Optimization (CRO), Structured Data (Schema.org), Programmatic SEO, and Multi-Channel Launch Engine with a built-in Model Context Protocol (MCP) server. Use whenever taking a project, codebase, SaaS, CLI, or live URL from zero marketing to full SEO, AI search visibility, high-converting copy, and launch distribution.
-version: "1.4.4"
+version: "1.5.0"
 ---
 
-# GrowthPilot Skill (`v1.4.4`)
+# GrowthPilot Skill (`v1.5.0`)
 
 Use **GrowthPilot** whenever taking a local codebase or a live production URL from zero marketing to verified Technical SEO, GEO / AI Search discoverability (`llms.txt` & `llms-full.txt`), Schema.org JSON-LD, conversion-focused copywriting, and archetype-tailored launch execution.
 
-## Core Capabilities (`v1.4.4`)
+## Core Capabilities (`v1.5.0`)
 
 1. **6-Pillar, 18-Rule Deterministic Audit Engine (`MKT001`–`MKT018`)**
    - Audits **Technical SEO** (20), **GEO & AI Search** (20), **Structured Data** (15), **Social & Viral Graph** (15), **CRO & Copy Clarity** (15), and **Launch & Growth** (15) across local codebases and live `http(s)://` URLs.
-   - Crawls live URLs with `sitemap.xml` discovery, `<a href="/...">` fallback routing, multi-page `page_audits`, JSON-LD `@type` inspection, and **Next.js client JS chunk scanning** to detect FAQ answers hidden from non-JS search and AI crawlers.
+   - Crawls live URLs concurrently (`--max-pages`, `--concurrency`) with nested `<sitemapindex>` discovery, `robots.txt` AI-bot matrix & `Crawl-delay` parsing, SSRF protection against private/cloud-metadata IPs, multi-page `page_audits` with HTTP status and latency, JSON-LD `@type` inspection, and **Next.js client JS chunk scanning** to detect FAQ answers hidden from non-JS search and AI crawlers.
+   - Supports enterprise `growthpilot.config.json` (`--config`) for rule suppression (`disabled_rules`), custom brand terminology guards (`custom_slop_words`), and white-label HTML Command Center reports (`white_label`).
    - Automatically extracts canonical URLs from `pyproject.toml` (`[project.urls]`) and `package.json` (`homepage` / `repository`), supports `--site-url <URL>` overrides on both local and live targets, and classifies projects into 4 archetypes: `devtools`, `b2b_saas`, `marketplace_app`, and `ecommerce`.
 
 2. **Full-Stack Deployable Marketing Asset Generator**
@@ -23,8 +24,9 @@ Use **GrowthPilot** whenever taking a local codebase or a live production URL fr
    - Scores Clarity, CTA Strength, Proof Density, and Anti-Slop while excluding fenced code blocks and inline backticks from AI-slop penalties.
    - Produces concrete `PAS`, `JTBD`, and `Direct Metric Hero` rewrites matched to the product archetype.
 
-4. **Built-In Model Context Protocol Server (`--mcp`)**
-   - Zero-dependency JSON-RPC 2.0 MCP server over `stdio` exposing 6 native tools: `audit_project`, `analyze_copy_cro`, `generate_geo_seo_pack`, `generate_launch_kit`, `generate_programmatic_seo`, and `apply_marketing_fixes`.
+4. **Built-In Model Context Protocol Server (`--mcp`) & Live Studio Web API (`--serve`)**
+   - Zero-dependency JSON-RPC 2.0 MCP server over `stdio` (`--mcp`) and Streamable HTTP (`--serve` at `POST /mcp`) exposing 6 native tools: `audit_project`, `analyze_copy_cro`, `generate_geo_seo_pack`, `generate_launch_kit`, `generate_programmatic_seo`, and `apply_marketing_fixes`.
+   - Local and self-hosted Live URL Scanner UI + REST API (`POST /api/audit`, `POST /api/analyze-copy`, `GET /api/health`) via `--serve --port 8787`.
 
 ## Standard Operator Workflow
 

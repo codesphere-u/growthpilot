@@ -3,7 +3,7 @@ description: "Audit codebases or URLs for Technical SEO, GEO/AEO (llms.txt), Ope
 author: "codesphere-u"
 branding:
   icon: "trending-up"
-  color: "purple"
+  color: "green"
 
 inputs:
   target:
@@ -14,6 +14,14 @@ inputs:
     description: "Optional canonical site URL override (e.g. https://yourproduct.com)"
     required: false
     default: ""
+  config:
+    description: "Optional path to growthpilot.config.json"
+    required: false
+    default: ""
+  max-pages:
+    description: "Maximum internal subpages to crawl on live URLs (default: 15)"
+    required: false
+    default: "15"
   fix:
     description: "Set to 'true' to auto-generate missing llms.txt, robots.txt, sitemap.xml, JSON-LD & Launch Playbooks"
     required: false
@@ -56,23 +64,41 @@ runs:
       env:
         INPUT_TARGET: ${{ inputs.target }}
         INPUT_SITE_URL: ${{ inputs.site-url }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_MAX_PAGES: ${{ inputs.max-pages }}
         INPUT_FIX: ${{ inputs.fix }}
         INPUT_MIN_SCORE: ${{ inputs.min-score }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_SARIF: ${{ inputs.sarif-file }}
       run: |
         set -euo pipefail
-        ARGS=("$INPUT_TARGET" --output-dir growthpilot-out --sarif "$INPUT_SARIF" --min-score "$INPUT_MIN_SCORE" --fail-on "$INPUT_FAIL_ON")
+        ARGS=("$INPUT_TARGET" --output-dir growthpilot-out --sarif "$INPUT_SARIF" --min-score "$INPUT_MIN_SCORE" --fail-on "$INPUT_FAIL_ON" --max-pages "$INPUT_MAX_PAGES")
         if [ -n "$INPUT_SITE_URL" ]; then
           ARGS+=(--site-url "$INPUT_SITE_URL")
+        fi
+        if [ -n "$INPUT_CONFIG" ]; then
+          ARGS+=(--config "$INPUT_CONFIG")
         fi
         if [ "$INPUT_FIX" = "true" ]; then
           ARGS+=(--fix)
         fi
+
+        set +e
         python3 "${{ github.action_path }}/skills/growthpilot/scripts/growthpilot.py" "${ARGS[@]}"
-        SCORE=$(python3 -c 'import json; d=json.load(open("growthpilot-out/growth-summary.json")); print(d["score"])')
-        GRADE=$(python3 -c 'import json; d=json.load(open("growthpilot-out/growth-summary.json")); print(d["grade"])')
-        CRIT_HIGH=$(python3 -c 'import json; s=json.load(open("growthpilot-out/growth-summary.json"))["severity_counts"]; print(s["critical"] + s["high"])')
-        echo "score=$SCORE" >> "$GITHUB_OUTPUT"
-        echo "grade=$GRADE" >> "$GITHUB_OUTPUT"
-        echo "critical_high_count=$CRIT_HIGH" >> "$GITHUB_OUTPUT"
+        AUDIT_RC=$?
+        set -e
+
+        if [ -f "growthpilot-out/growth-summary.json" ]; then
+          SCORE=$(python3 -c 'import json; d=json.load(open("growthpilot-out/growth-summary.json")); print(d["score"])')
+          GRADE=$(python3 -c 'import json; d=json.load(open("growthpilot-out/growth-summary.json")); print(d["grade"])')
+          CRIT_HIGH=$(python3 -c 'import json; s=json.load(open("growthpilot-out/growth-summary.json"))["severity_counts"]; print(s["critical"] + s["high"])')
+          echo "score=$SCORE" >> "$GITHUB_OUTPUT"
+          echo "grade=$GRADE" >> "$GITHUB_OUTPUT"
+          echo "critical_high_count=$CRIT_HIGH" >> "$GITHUB_OUTPUT"
+        fi
+
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "growthpilot-out/AUDIT_REPORT.md" ]; then
+          cat "growthpilot-out/AUDIT_REPORT.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        exit "$AUDIT_RC"

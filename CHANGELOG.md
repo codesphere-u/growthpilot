@@ -5,6 +5,23 @@ All notable changes to **GrowthPilot** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-30
+
+### Added
+- **Live No-Install Web URL Scanner (`website/index.html`, `website/scanner.js`):** Paste any public URL directly on the homepage to run a live 18-rule SEO, GEO (`llms.txt`), AI-Bot X-Ray, Schema.org, and CRO audit with an interactive What-If Score Simulator and one-click Copy/Download deploy pack. Calls native `POST /api/audit` when hosted on Vercel or `growthpilot --serve`, and falls back to live browser multi-resource scanning on static hosts like GitHub Pages.
+- **Zero-Dependency Live Studio Server & Streamable HTTP MCP (`--serve`):** Run `growthpilot --serve --port 8787` to launch the Live URL Scanner UI, `POST /api/audit`, `POST /api/analyze-copy`, `GET /api/health`, and Streamable HTTP JSON-RPC 2.0 `POST /mcp` with in-memory TTL caching and per-IP rate limiting.
+- **Enterprise Crawler & Security Hardening (`skills/growthpilot/scripts/growthpilot.py`):**
+  - Strict **SSRF protection** blocking loopback, RFC1918 private networks, link-local, and cloud metadata (`169.254.169.254`) on initial requests and every redirect hop (`--allow-private-net` override for local dev).
+  - Concurrent `ThreadPoolExecutor` crawler (`--max-pages`, `--concurrency`), nested `<sitemapindex>` support, `robots.txt` AI-bot matrix and `Crawl-delay` parsing, per-page HTTP status and latency telemetry, and SSR visible text extraction.
+  - **Enterprise Configuration (`growthpilot.config.json` / `--config`)** for rule suppression (`disabled_rules`), custom banned brand copy (`custom_slop_words`), and white-label HTML Command Center reports (`white_label`).
+- **Redesigned Command Center Report (`render_html_dashboard`):** Warm Studio Paper Light / Forest Obsidian Dark toggle, animated SVG score arc gauge, 6-pillar SVG radar chart, interactive What-If Score Simulator, AI Bot X-Ray & SSR viewer, filterable crawl telemetry table, tabbed Deploy-Ready Code Workbench, `⌘K` Command Palette, and print-to-PDF layout.
+- **Cloud Hosting & CI Workflows (`api/audit.py`, `vercel.json`, `edge-scanner/`, `.github/workflows/dogfood-and-security.yml`):** Ready-to-deploy Vercel Python serverless API + Edge static hosting, Cloudflare Worker edge scanner, hardened `Dockerfile` with healthcheck, and automated dogfood + SSRF security CI workflow.
+- **Editorial Brand Banner & README Overhaul (`docs/assets/growthpilot-banner.svg`, `website/og-image.svg`, `README.md`):** Replaced legacy dark neon banner with high-contrast editorial SVG artwork and upgraded `README.md` with Marketplace integration and cloud hosting guides.
+
+### Fixed
+- **GitHub Marketplace Action (`action.yml`):** Fixed `set -euo pipefail` early exit so `score`, `grade`, `critical_high_count` outputs and `$GITHUB_STEP_SUMMARY` Markdown reports are always written even when a `--min-score` or `--fail-on` quality gate fails; added `max-pages` and `config` inputs.
+- **Website CLI Flag Accuracy (`website/app.js`, `website/proof.html`):** Fixed undocumented `--path` and `--live` flag snippets to use canonical positional targets.
+
 ## [1.4.4] - 2026-11-14
 
 ### Fixed

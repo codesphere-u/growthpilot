@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "website",
+  "cleanUrls": false,
+  "rewrites": [
+    { "source": "/api/health", "destination": "/api/audit?action=health" },
+    { "source": "/api/analyze-copy", "destination": "/api/audit" },
+    { "source": "/mcp", "destination": "/api/audit" }
+  ],
+  "functions": {
+    "api/audit.py": {
+      "maxDuration": 30
+    }
+  }
+}

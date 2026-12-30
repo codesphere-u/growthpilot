@@ -1,0 +1,56 @@
+name: Dogfood & Security Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  dogfood-website-and-security:
+    name: Self-Audit Website, MCP & SSRF Guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dogfood GrowthPilot against website/ (require >= 95)
+        run: |
+          python3 skills/growthpilot/scripts/growthpilot.py website \
+            --site-url https://codesphere-u.github.io/growthpilot \
+            --output-dir /tmp/gp-dogfood \
+            --sarif /tmp/gp-dogfood/growthpilot.sarif \
+            --min-score 95 \
+            --fail-on high
+          cat /tmp/gp-dogfood/AUDIT_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify SSRF guard blocks metadata and loopback URLs
+        run: |
+          set +e
+          python3 skills/growthpilot/scripts/growthpilot.py http://169.254.169.254/latest/meta-data/ --output-dir /tmp/gp-ssrf
+          RC1=$?
+          python3 skills/growthpilot/scripts/growthpilot.py http://127.0.0.1:8080/ --output-dir /tmp/gp-ssrf
+          RC2=$?
+          set -e
+          test "$RC1" -eq 2
+          test "$RC2" -eq 2
+
+      - name: Smoke-test stdio MCP JSON-RPC protocol
+        run: |
+          printf '{"jsonrpc":"2.0","id":1,"method":"initialize"}\n{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n' \
+            | python3 skills/growthpilot/scripts/growthpilot.py --mcp \
+            | grep -q '"growthpilot-mcp"'
+
+      - name: Upload SARIF report
+        if: always() && hashFiles('/tmp/gp-dogfood/growthpilot.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true
+        with:
+          sarif_file: /tmp/gp-dogfood/growthpilot.sarif

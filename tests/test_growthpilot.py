@@ -353,3 +353,140 @@ def test_flagship_website_scores_100_grade_a_plus() -> None:
     assert audit["findings"] == []
 
 
+
+
+def test_ssrf_guard_blocks_private_and_metadata_targets() -> None:
+    for blocked in (
+        "http://169.254.169.254/latest/meta-data/",
+        "http://127.0.0.1:8080/",
+        "http://localhost:3000/",
+        "http://10.0.0.5/internal",
+        "file:///etc/passwd",
+    ):
+        with pytest.raises(ValueError):
+            growthpilot._validate_public_url(blocked, allow_private_net=False)
+
+    # Local dev override allows localhost http(s) but still rejects non-http schemes
+    growthpilot._validate_public_url("http://127.0.0.1:8080/", allow_private_net=True)
+    with pytest.raises(ValueError):
+        growthpilot._validate_public_url("file:///etc/passwd", allow_private_net=True)
+
+
+def test_enterprise_config_suppression_custom_slop_and_whitelabel(tmp_path: Path) -> None:
+    repo = tmp_path / "ent-app"
+    repo.mkdir()
+    (repo / "README.md").write_text(
+        "# Acme Enterprise — Fast Audit Engine\n\nTrusted by 500 teams with 99.9% uptime. Run `pip install acme`.\n"
+        "We promise guaranteed-magic results.\n",
+        encoding="utf-8",
+    )
+    (repo / "growthpilot.config.json").write_text(
+        json.dumps(
+            {
+                "site_url": "https://acme.example",
+                "disabled_rules": ["MKT018"],
+                "custom_slop_words": ["guaranteed-magic"],
+                "white_label": {
+                    "brand_name": "Acme Advisory",
+                    "accent_color": "#0369a1",
+                    "footer_note": "Prepared by Acme Advisory",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "ent-out"
+    rc = growthpilot.main([str(repo), "--output-dir", str(out_dir)])
+    assert rc == 0
+
+    summary = json.loads((out_dir / "growth-summary.json").read_text(encoding="utf-8"))
+    rule_ids = {f["rule_id"] for f in summary["findings"]}
+    assert "MKT018" not in rule_ids
+    assert "MKT015" in rule_ids
+    assert "ai_bot_xray" in summary
+
+    report_html = (out_dir / "growthpilot-report.html").read_text(encoding="utf-8")
+    assert "Acme Advisory" in report_html
+    assert "What-If Score Simulator" in report_html
+    assert "Six pillar radar chart" in report_html
+
+
+def test_robots_directive_parser_and_live_http_server() -> None:
+    robots_sample = (
+        "User-agent: *\nAllow: /\nCrawl-delay: 2\n\n"
+        "User-agent: GPTBot\nDisallow: /\n\n"
+        "User-agent: ClaudeBot\nAllow: /\n"
+    )
+    delay, allowed = growthpilot._parse_robots_directives(robots_sample)
+    assert delay == 2.0
+    assert "ClaudeBot" in allowed
+    assert "GPTBot" not in allowed
+
+    import threading
+    import urllib.error
+    import urllib.request
+
+    server = growthpilot._create_live_server("127.0.0.1", 0, allow_private_net=False)
+    port = int(server.server_address[1])
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        # 1. Health check
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as resp:
+            health = json.loads(resp.read().decode("utf-8"))
+            assert health["status"] == "ok"
+            assert health["version"] == growthpilot.VERSION
+
+        # 2. Homepage serves live scanner form
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as resp:
+            home_html = resp.read().decode("utf-8")
+            assert "live-scan-form" in home_html
+
+        # 3. POST /api/audit --demo + cache hit verification
+        req_body = json.dumps({"target": "--demo", "include_html": True}).encode("utf-8")
+        req1 = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/audit",
+            data=req_body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req1, timeout=5) as resp:
+            audit1 = json.loads(resp.read().decode("utf-8"))
+            assert audit1["cached"] is False
+            assert "geo_pack" in audit1
+            assert "html_report" in audit1
+
+        req2 = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/audit",
+            data=req_body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req2, timeout=5) as resp:
+            audit2 = json.loads(resp.read().decode("utf-8"))
+            assert audit2["cached"] is True
+
+        # 4. SSRF blocked over HTTP API
+        ssrf_req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/audit",
+            data=json.dumps({"target": "http://169.254.169.254/latest/meta-data/"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_info:
+            urllib.request.urlopen(ssrf_req, timeout=5)
+        assert exc_info.value.code == 400
+
+        # 5. Streamable HTTP MCP over POST /mcp
+        mcp_req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/mcp",
+            data=json.dumps({"jsonrpc": "2.0", "id": 7, "method": "initialize"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(mcp_req, timeout=5) as resp:
+            mcp_data = json.loads(resp.read().decode("utf-8"))
+            assert mcp_data["result"]["serverInfo"]["name"] == "growthpilot-mcp"
+    finally:
+        server.shutdown()
+        server.server_close()
