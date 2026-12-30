@@ -1,0 +1,145 @@
+name: GrowthPilot Deep URL Audit (GitHub Actions Backend)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "Public https:// URL to audit"
+        required: true
+        type: string
+      max_pages:
+        description: "Max internal pages to crawl (1-50)"
+        required: false
+        default: "10"
+        type: string
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: web-audit-${{ github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  run-audit:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.issue.labels.*.name, 'live-audit') ||
+      startsWith(github.event.issue.title, '[Audit]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout GrowthPilot
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Resolve and validate target URL
+        id: target
+        env:
+          INPUT_URL: ${{ inputs.target_url }}
+          INPUT_MAX_PAGES: ${{ inputs.max_pages }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+
+          raw = (os.environ.get("INPUT_URL") or "").strip()
+          if not raw:
+              blob = f"{os.environ.get('ISSUE_TITLE', '')}\n{os.environ.get('ISSUE_BODY', '')}"
+              m = re.search(r"https?://[^\s<>\"')\]]+", blob)
+              if m:
+                  raw = m.group(0).rstrip(".,;:")
+          if not raw:
+              print("No public http(s):// URL found in workflow input or issue body.", file=sys.stderr)
+              sys.exit(1)
+          if not raw.startswith(("http://", "https://")):
+              raw = f"https://{raw}"
+
+          max_pages = os.environ.get("INPUT_MAX_PAGES") or "10"
+          try:
+              mp = max(1, min(50, int(max_pages)))
+          except ValueError:
+              mp = 10
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"url={raw}\n")
+              fh.write(f"max_pages={mp}\n")
+          PY
+
+      - name: Run SSRF-Safe GrowthPilot Live Audit
+        id: audit
+        run: |
+          python3 skills/growthpilot/scripts/growthpilot.py "${{ steps.target.outputs.url }}" \
+            --max-pages "${{ steps.target.outputs.max_pages }}" \
+            --output-dir ./audit-output
+
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          summary = json.loads(Path("audit-output/growth-summary.json").read_text(encoding="utf-8"))
+          score = summary["score"]
+          grade = summary["grade"]
+          target = summary["target"]
+          findings = summary.get("findings", [])
+          pillars = summary.get("pillars", [])
+
+          lines = [
+              f"## GrowthPilot Deep Audit Report: `{target}`",
+              "",
+              f"**Score:** `{score}/100` (**Grade {grade}**) | **Findings:** `{len(findings)}` | **Engine:** GrowthPilot `v{summary.get('version', '1.5.0')}` on GitHub Actions",
+              "",
+              "| Pillar | Score | Status |",
+              "| :--- | :---: | :---: |",
+          ]
+          for p in pillars:
+              pct = p["pct"]
+              status = "Pass" if pct >= 85 else ("Needs work" if pct >= 55 else "Action required")
+              lines.append(f"| {p['name']} | `{p['score']}/{p['max_score']}` ({pct}%) | {status} |")
+
+          lines.append("")
+          if findings:
+              lines.append("### Top Priority Fixes")
+              for f in findings[:8]:
+                  lines.append(f"- **`{f['rule_id']}` (+{f['points_lost']} pts, {f['severity'].upper()})** — {f['title']}. *Fix:* {f['remediation']}")
+          else:
+              lines.append("All 18 deterministic SEO, GEO (`llms.txt`), Schema.org, Social, CRO, and Launch checks passed.")
+
+          lines.extend([
+              "",
+              "Download the full interactive HTML Command Center (`growthpilot-report.html`) and all 12 generated deploy files (`llms.txt`, `robots.txt`, `SEO_SCHEMA.jsonld`, `HEAD_TAGS.html`, `sitemap.xml`) from the **Artifacts** section of this workflow run.",
+          ])
+          md = "\n".join(lines) + "\n"
+          Path("audit-output/COMMENT.md").write_text(md, encoding="utf-8")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write(md)
+          PY
+
+      - name: Upload 12-File Audit & Deploy Pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: growthpilot-audit-pack-${{ github.run_id }}
+          path: audit-output/
+          retention-days: 14
+
+      - name: Post Audit Summary to GitHub Issue
+        if: github.event_name == 'issues'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const body = fs.readFileSync("audit-output/COMMENT.md", "utf8") +
+              `\n\n[Open Workflow Run & Download 12 Deploy Files](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`;
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body,
+            });

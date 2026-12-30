@@ -3,44 +3,51 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GrowthPilot | Live SEO, GEO/AEO &amp; CRO Scanner + CLI Engine</title>
+    <title>GrowthPilot | Interactive SEO, GEO &amp; CRO Scanner</title>
     <meta
       name="description"
-      content="Scan any live website right in your browser or audit local repos across 18 SEO, GEO (llms.txt), Schema.org &amp; CRO rules to generate 12 deploy-ready assets."
+      content="Scan any public website live in your browser or run deep Python crawls via GitHub Actions across 18 SEO, GEO (llms.txt), Schema.org &amp; CRO rules."
     />
     <meta
       name="keywords"
-      content="GrowthPilot, live SEO scanner, technical SEO audit, GEO, AEO, llms.txt generator, Schema.org JSON-LD, CRO grader, SARIF CI"
+      content="GrowthPilot, live SEO scanner, technical SEO audit, GEO, AEO, llms.txt generator, Schema.org JSON-LD, CRO grader, GitHub Actions"
     />
     <meta name="author" content="GrowthPilot Contributors" />
     <meta name="robots" content="index, follow" />
-    <meta name="theme-color" content="#f7f8f6" />
+    <meta name="theme-color" content="#f6f7f5" />
     <link rel="canonical" href="https://codesphere-u.github.io/growthpilot/" />
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1.5.0" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1.5.1" />
     <link rel="manifest" href="./manifest.webmanifest" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    />
 
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://codesphere-u.github.io/growthpilot/" />
     <meta property="og:site_name" content="GrowthPilot" />
-    <meta property="og:title" content="GrowthPilot | Live SEO, GEO/AEO &amp; CRO Scanner + CLI Engine" />
+    <meta property="og:title" content="GrowthPilot | Interactive SEO, GEO &amp; CRO Scanner" />
     <meta
       property="og:description"
-      content="Paste any URL to run a live 18-rule SEO, GEO (llms.txt), AI-Bot X-Ray &amp; CRO audit, or run locally with zero dependencies via CLI, MCP, and GitHub Actions."
+      content="Paste any URL to run a live 18-rule SEO, GEO (llms.txt), AI-Bot X-Ray &amp; CRO audit directly on GitHub Pages, or launch deep crawls via GitHub Actions."
     />
     <meta property="og:image" content="https://codesphere-u.github.io/growthpilot/og-image.svg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="GrowthPilot studio card showing live 100/100 Grade A+ SEO and GEO score" />
+    <meta property="og:image:alt" content="GrowthPilot interactive SEO, GEO, and CRO workbench card" />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="GrowthPilot | Live SEO, GEO/AEO &amp; CRO Scanner + CLI Engine" />
+    <meta name="twitter:title" content="GrowthPilot | Interactive SEO, GEO &amp; CRO Scanner" />
     <meta
       name="twitter:description"
-      content="Instant live URL scanner, zero-dependency CLI, Streamable HTTP &amp; stdio MCP server, and GitHub Actions quality gate."
+      content="Interactive live URL scanner, real-time AI-slop copy grader, instant llms.txt builder, and GitHub Actions deep crawler."
     />
     <meta name="twitter:image" content="https://codesphere-u.github.io/growthpilot/og-image.svg" />
 
-    <link rel="stylesheet" href="./styles.css?v=1.5.0" />
+    <link rel="stylesheet" href="./styles.css?v=1.5.1" />
 
     <script type="application/ld+json">
       {
@@ -74,7 +81,7 @@
             "license": "https://opensource.org/licenses/MIT",
             "url": "https://codesphere-u.github.io/growthpilot/",
             "downloadUrl": "https://github.com/codesphere-u/growthpilot",
-            "description": "Zero-dependency autonomous marketing, live URL scanner, technical SEO, GEO/AEO (llms.txt), AI-Bot X-Ray, Schema.org JSON-LD, and CRO engine with CLI, Live Studio, MCP server, and GitHub Action.",
+            "description": "Zero-dependency autonomous marketing, live URL scanner, technical SEO, GEO/AEO (llms.txt), AI-Bot X-Ray, Schema.org JSON-LD, and CRO engine powered by GitHub Pages, GitHub Actions, CLI, and MCP.",
             "publisher": {
               "@id": "https://codesphere-u.github.io/growthpilot/#org"
             },
@@ -89,26 +96,26 @@
             "mainEntity": [
               {
                 "@type": "Question",
-                "name": "Can I scan my website without installing anything?",
+                "name": "How does the no-install URL scanner work on GitHub Pages?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. Paste any public HTTPS URL into the live scanner at the top of the homepage to audit all 18 SEO, GEO (llms.txt), Schema, Social, and CRO rules directly in your browser and download your generated deploy pack."
+                  "text": "Instant scans run live right in your browser across all 18 SEO, GEO (llms.txt), Schema, Social, and CRO rules. For deep multi-page crawls or sites with strict CORS headers, click Run Deep Crawl on GitHub Actions to execute the full SSRF-safe Python engine on GitHub runners and download all 12 deploy files."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Does the CLI require API keys or cloud accounts?",
+                "name": "Does GrowthPilot require API keys or external cloud hosting?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No. GrowthPilot runs 100% locally on Python 3.10+ using only the standard library with zero external runtime dependencies, built-in SSRF protection, and zero telemetry."
+                  "text": "No. GrowthPilot runs 100% on pure Python 3.10+ stdlib locally, on GitHub Pages, and on GitHub Actions with zero external runtime dependencies and zero telemetry."
                 }
               },
               {
                 "@type": "Question",
-                "name": "How does GrowthPilot work inside AI agents and CI pipelines?",
+                "name": "How do I connect GrowthPilot to AI agents or CI pipelines?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Install it as a skill in Claude Code, Cursor, Codex, or Antigravity, start its stdio or Streamable HTTP MCP server with growthpilot --mcp or growthpilot --serve, or add the codesphere-u/growthpilot GitHub Action with SARIF 2.1.0 upload."
+                  "text": "Install the skill with npx skills add codesphere-u/growthpilot, start the built-in MCP server with growthpilot --mcp, or add codesphere-u/growthpilot@v1 to any GitHub Actions workflow for PR score gates and SARIF upload."
                 }
               }
             ]
@@ -118,19 +125,18 @@
     </script>
   </head>
   <body>
-    <div class="page-col page-col-wide">
+    <div class="page-col page-col-app">
       <header class="site-header">
         <a class="brand-link" href="./" aria-label="GrowthPilot home">
-          <svg class="brand-wordmark-svg" width="190" height="36" viewBox="0 0 212 40" fill="none" role="img" aria-label="growthpilot">
-            <rect x="2" y="5" width="28" height="28" rx="8" fill="#102019" />
-            <circle cx="16" cy="19" r="7.5" fill="none" stroke="#8ce9bf" stroke-width="2" />
-            <path d="M16 13.5L19.4 22.5L16 20.4L12.6 22.5L16 13.5Z" fill="#8ce9bf" />
-            <text x="39" y="27" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="800" letter-spacing="-0.8" fill="currentColor">growthpilot</text>
+          <svg class="brand-wordmark-svg" width="180" height="34" viewBox="0 0 212 40" fill="none" role="img" aria-label="growthpilot">
+            <rect x="2" y="5" width="28" height="28" rx="8" fill="#0f1d17" />
+            <circle cx="16" cy="19" r="7.5" fill="none" stroke="#34d399" stroke-width="2" />
+            <path d="M16 13.5L19.4 22.5L16 20.4L12.6 22.5L16 13.5Z" fill="#34d399" />
+            <text x="39" y="27" font-family="'Instrument Sans', -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" font-weight="700" letter-spacing="-0.8" fill="currentColor">growthpilot</text>
           </svg>
         </a>
 
         <nav class="header-nav" aria-label="Primary navigation">
-          <a href="#live-scanner">scan</a>
           <a href="./studio.html">studio</a>
           <a href="./proof.html">proof</a>
           <a href="./docs.html">docs</a>
@@ -160,235 +166,209 @@
         </nav>
       </header>
 
-      <main>
-        <!-- Hero + Live Instant URL Scanner (Zero Installation Required) -->
-        <section class="hero-stage" aria-labelledby="hero-title">
-          <div class="hero-headline-block">
-            <h1 id="hero-title">Make your site impossible to miss in Google and AI search.</h1>
-            <p class="hero-sub">
-              Paste any URL below for an instant 18-rule SEO, GEO (<code>llms.txt</code>), AI-Bot X-Ray, and CRO audit with no installation required. Or run the zero-dependency engine locally in CI, MCP, and your terminal.
-            </p>
+      <main class="app-main">
+        <!-- Focused Hero -->
+        <section class="instrument-hero" aria-labelledby="hero-title">
+          <h1 id="hero-title">Audit any URL for Google and AI search.</h1>
+          <p class="instrument-sub">
+            18 deterministic SEO, GEO (<code>llms.txt</code>), Schema.org, and CRO checks. Instant live scans in your browser, deep multi-page crawls via GitHub Actions, 0 external dependencies.
+          </p>
+        </section>
+
+        <!-- Unified 3-Mode Interactive Workbench -->
+        <section class="workbench" id="live-scanner" aria-label="Interactive GrowthPilot Workbench">
+          <div class="wb-mode-bar" role="tablist" aria-label="Workbench mode">
+            <button type="button" class="wb-mode-btn active" role="tab" aria-selected="true" data-wb-mode="scan">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+              Live URL Scanner
+            </button>
+            <button type="button" class="wb-mode-btn" role="tab" aria-selected="false" data-wb-mode="copy">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
+              Live Copy Grader
+            </button>
+            <button type="button" class="wb-mode-btn" role="tab" aria-selected="false" data-wb-mode="gen">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              Instant Asset Builder
+            </button>
+            <span class="wb-mode-note">GitHub Pages + Actions</span>
           </div>
 
-          <section class="live-scanner-box" id="live-scanner" aria-label="Live URL Scanner">
+          <!-- MODE 1: LIVE URL SCANNER -->
+          <div class="wb-mode-panel active" data-wb-panel="scan">
             <form class="ls-form" id="live-scan-form">
-              <label class="sr-only" for="live-scan-url">Website URL to audit</label>
+              <label class="sr-only" for="live-scan-url">Public website URL to scan</label>
               <input
                 id="live-scan-url"
                 class="ls-input"
                 type="text"
                 inputmode="url"
-                placeholder="https://yoursite.com"
+                placeholder="Paste any public URL (e.g. https://funagigs.com)"
                 autocomplete="url"
                 required
               />
               <button type="submit" class="ls-submit" id="live-scan-btn">Scan URL Free</button>
             </form>
 
-            <div class="ls-samples" aria-label="Quick scan examples">
-              <span class="ls-sample-label">Try live:</span>
-              <button type="button" class="chip-btn" data-scan-sample="https://codesphere-u.github.io/growthpilot/">growthpilot docs</button>
-              <button type="button" class="chip-btn" data-scan-sample="https://funagigs.com/">funagigs.com</button>
-              <button type="button" class="chip-btn" data-scan-sample="https://example.com">example.com</button>
+            <div class="ls-controls-row">
+              <div class="ls-samples" aria-label="Quick live scans">
+                <span class="ls-sample-label">Scan live:</span>
+                <button type="button" class="chip-btn" data-scan-sample="https://codesphere-u.github.io/growthpilot/">growthpilot</button>
+                <button type="button" class="chip-btn" data-scan-sample="https://funagigs.com/">funagigs.com</button>
+                <button type="button" class="chip-btn" data-scan-sample="https://example.com">example.com</button>
+                <button type="button" class="chip-btn chip-demo" id="load-interactive-demo">Interactive Demo (21 to 100)</button>
+              </div>
+              <a
+                class="gh-actions-trigger"
+                id="gh-deep-audit-link"
+                href="https://github.com/codesphere-u/growthpilot/issues/new?template=url-audit.yml"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Trigger the full SSRF-safe Python crawler on GitHub Actions"
+              >
+                Deep Crawl on GitHub Actions
+              </a>
+            </div>
+
+            <!-- Live Step Pipeline -->
+            <div class="ls-pipeline" id="live-scan-pipeline" hidden aria-live="polite">
+              <div class="ls-step" data-step="html"><span class="step-dot"></span>Fetching HTML</div>
+              <div class="ls-step" data-step="geo"><span class="step-dot"></span>Probing robots.txt &amp; llms.txt</div>
+              <div class="ls-step" data-step="schema"><span class="step-dot"></span>Inspecting JSON-LD &amp; Sitemap</div>
+              <div class="ls-step" data-step="score"><span class="step-dot"></span>Scoring 18 Rules</div>
             </div>
 
             <div class="ls-status" id="live-scan-status" role="status" aria-live="polite" hidden></div>
-            <div id="live-scan-result" hidden></div>
-          </section>
-        </section>
-
-        <!-- Developer & Team Install Bar -->
-        <section class="cta-area" aria-label="Install GrowthPilot">
-          <div class="split-btn-group">
-            <button type="button" class="split-main" id="cta-main-btn">
-              <strong>Install CLI, Skill, MCP &amp; Live Server</strong>
-              <span id="hero-cmd-sub">uv &middot; npx skills &middot; --serve &middot; v1.5.0</span>
-            </button>
-            <button
-              type="button"
-              class="split-caret"
-              id="cta-caret-btn"
-              aria-expanded="false"
-              aria-controls="cta-popover"
-              aria-label="Choose runtime target"
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path
-                  d="M4 6L8 10L12 6"
-                  stroke="currentColor"
-                  stroke-width="2.2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </button>
+            <div id="live-scan-result"></div>
           </div>
 
-          <code class="cmd-caption" id="hero-cmd">uv tool install git+https://github.com/codesphere-u/growthpilot</code>
+          <!-- MODE 2: REAL-TIME COPY & AI-SLOP GRADER -->
+          <div class="wb-mode-panel" data-wb-panel="copy" hidden>
+            <div class="copy-wb-grid">
+              <div>
+                <label class="field-lbl" for="hp-copy-input">Paste your hero headline and value proposition</label>
+                <textarea id="hp-copy-input" class="copy-textarea" rows="5" placeholder="Paste your landing page headline or hero paragraph to grade clarity, CTA, proof, and fluff live..."></textarea>
+                <div class="copy-quick-row">
+                  <button type="button" class="chip-btn" data-copy-preset="slop">Load Sloppy Copy</button>
+                  <button type="button" class="chip-btn" data-copy-preset="sharp">Load High-Converting Copy</button>
+                  <button type="button" class="chip-btn" data-copy-preset="saas">Load SaaS Hero</button>
+                </div>
+                <div id="hp-slop-pills" class="slop-pills-row"></div>
+              </div>
 
-          <div class="cta-popover" id="cta-popover" role="region" aria-label="Installation options" hidden>
-            <div class="pop-tabs" role="tablist" aria-label="Runtime mode">
-              <button type="button" class="pop-tab active" role="tab" aria-selected="true" data-persona="cli">
-                CLI (uv)
-              </button>
-              <button type="button" class="pop-tab" role="tab" aria-selected="false" data-persona="serve">
-                Live Studio
-              </button>
-              <button type="button" class="pop-tab" role="tab" aria-selected="false" data-persona="agent">
-                AI Skill
-              </button>
-              <button type="button" class="pop-tab" role="tab" aria-selected="false" data-persona="mcp">
-                MCP
-              </button>
-              <button type="button" class="pop-tab" role="tab" aria-selected="false" data-persona="ci">
-                GitHub CI
-              </button>
-            </div>
-
-            <div class="pop-cmd">
-              <code id="pop-cmd-code">uv tool install git+https://github.com/codesphere-u/growthpilot &amp;&amp; growthpilot .</code>
-              <button type="button" class="action-mini" id="pop-copy-btn">Copy</button>
+              <div class="copy-score-col">
+                <div class="copy-overall-row">
+                  <span class="copy-overall-num" id="hp-copy-overall">38</span>
+                  <div>
+                    <strong>CRO Copy Score / 100</strong>
+                    <div class="muted-sm" id="hp-copy-verdict">Buzzword heavy, missing CTA &amp; proof</div>
+                  </div>
+                </div>
+                <div class="copy-meters" id="hp-copy-meters"></div>
+                <div class="copy-rewrite-box">
+                  <div class="copy-rewrite-head">
+                    <span>Instant Metric Rewrite</span>
+                    <button type="button" class="action-mini" id="hp-copy-rewrite-btn">Copy</button>
+                  </div>
+                  <p id="hp-copy-rewrite-text" class="copy-rewrite-text"></p>
+                </div>
+              </div>
             </div>
           </div>
-        </section>
 
-        <section class="preview-frame" aria-label="GrowthPilot preview">
-          <div class="frame-bar">
-            <div class="frame-tabs" role="tablist" aria-label="Preview view">
-              <button type="button" class="frame-tab active" role="tab" aria-selected="true" data-homeview="term">
-                Audit Output
-              </button>
-              <button type="button" class="frame-tab" role="tab" aria-selected="false" data-homeview="llms">
-                llms.txt
-              </button>
-              <button type="button" class="frame-tab" role="tab" aria-selected="false" data-homeview="schema">
-                JSON-LD
-              </button>
-            </div>
-            <a class="frame-open-link" href="./studio.html">Open Studio</a>
-          </div>
-
-          <div class="preview-body">
-            <pre class="code-block" id="home-preview-code">$ growthpilot https://funagigs.com --fix
-
-GrowthPilot v1.5.0 | Score: 100/100 (Grade A+)  [critical=0 high=0]
-  Technical SEO        20/20 (100%)
-  GEO &amp; AI Search      20/20 (100%)
-  Structured Data      15/15 (100%)
-  Social &amp; Viral Graph 15/15 (100%)
-  CRO &amp; Copy Clarity   15/15 (100%)
-  Launch &amp; Growth      15/15 (100%)
-
-Generated 12 deploy-ready files in 0.8s with 0 external dependencies.</pre>
-          </div>
-
-          <div class="preview-foot">
-            <span>18 deterministic rules &middot; 12 generated files &middot; SSRF-safe concurrent crawler</span>
-            <div class="preview-foot-links">
-              <a href="./studio.html">Open CRO &amp; SERP studio</a>
-              <a href="./docs.html">Read docs</a>
+          <!-- MODE 3: INSTANT ASSET BUILDER -->
+          <div class="wb-mode-panel" data-wb-panel="gen" hidden>
+            <div class="gen-wb-grid">
+              <div class="gen-inputs">
+                <div>
+                  <label class="field-lbl" for="hp-gen-name">Product Name</label>
+                  <input id="hp-gen-name" class="gen-field" type="text" value="Acme Cloud" />
+                </div>
+                <div>
+                  <label class="field-lbl" for="hp-gen-url">Canonical URL</label>
+                  <input id="hp-gen-url" class="gen-field" type="url" value="https://acme.dev" />
+                </div>
+                <div>
+                  <label class="field-lbl" for="hp-gen-desc">Clear 1-Sentence Outcome</label>
+                  <textarea id="hp-gen-desc" class="gen-field" rows="3">Deploy Postgres databases in 3 seconds with automatic point-in-time recovery and zero cold starts.</textarea>
+                </div>
+              </div>
+              <div class="gen-output-col">
+                <div class="gen-file-bar">
+                  <div class="ls-tabs" style="border:0;padding:0;">
+                    <button type="button" class="ls-tab active" data-hp-genfile="llms.txt">llms.txt</button>
+                    <button type="button" class="ls-tab" data-hp-genfile="robots.txt">robots.txt</button>
+                    <button type="button" class="ls-tab" data-hp-genfile="SEO_SCHEMA.jsonld">JSON-LD</button>
+                    <button type="button" class="ls-tab" data-hp-genfile="HEAD_TAGS.html">HEAD_TAGS</button>
+                  </div>
+                  <div class="gen-actions">
+                    <button type="button" class="action-mini" id="hp-gen-copy">Copy</button>
+                    <button type="button" class="action-mini" id="hp-gen-dl">Download</button>
+                  </div>
+                </div>
+                <pre class="code-block" id="hp-gen-preview"></pre>
+              </div>
             </div>
           </div>
         </section>
 
-        <div class="hairline" role="separator"></div>
-
-        <section class="editorial-grid" aria-label="Core principles">
-          <div>
-            <h2>Instant Web Scanner</h2>
-            <p>
-              Founders and marketers audit any public URL directly in the browser with a What-If fix simulator, AI-Bot SSR X-Ray, and downloadable deploy files.
-            </p>
+        <!-- Compact 1-Row CLI / Skill / MCP / Actions Switcher -->
+        <section class="install-strip" aria-label="Install or automate GrowthPilot">
+          <div class="install-modes" role="tablist" aria-label="Run mode">
+            <button type="button" class="install-pill active" role="tab" aria-selected="true" data-inst="cli">CLI (uv)</button>
+            <button type="button" class="install-pill" role="tab" aria-selected="false" data-inst="skill">AI Skill</button>
+            <button type="button" class="install-pill" role="tab" aria-selected="false" data-inst="mcp">MCP</button>
+            <button type="button" class="install-pill" role="tab" aria-selected="false" data-inst="action">GitHub Action</button>
+            <button type="button" class="install-pill" role="tab" aria-selected="false" data-inst="serve">Local Server</button>
           </div>
-
-          <div>
-            <h2>Open Source &amp; Deterministic</h2>
-            <p>
-              Every rule (MKT001–MKT018), rubric weight, and output template is MIT licensed, reproducible in CI, and customizable via <code>growthpilot.config.json</code>.
-            </p>
-          </div>
-
-          <div>
-            <h2>Enterprise-Hardened Engine</h2>
-            <p>
-              Built-in SSRF protection, concurrent multi-page crawling up to 200 routes, sitemap index discovery, white-label HTML reports, and zero telemetry.
-            </p>
-          </div>
-
-          <div>
-            <h2>Works Everywhere</h2>
-            <p>
-              Deploy on Vercel or Cloudflare Workers, run <code>growthpilot --serve</code> for Streamable HTTP MCP, or gate pull requests in GitHub Actions with SARIF 2.1.0.
-            </p>
+          <div class="install-cmd-row">
+            <code id="install-cmd-text">uv tool install git+https://github.com/codesphere-u/growthpilot &amp;&amp; growthpilot . --fix</code>
+            <button type="button" class="action-mini" id="install-cmd-copy">Copy</button>
           </div>
         </section>
 
-        <div class="hairline" role="separator"></div>
-
-        <section class="ecosystem-section" aria-labelledby="eco-title">
-          <h2 id="eco-title">Built for Developers, Marketers &amp; AI Agents</h2>
-          <p class="ecosystem-sub">
-            Run in the browser, your terminal, Claude Code, Cursor, Antigravity, or GitHub Actions, paired cleanly with Plausible, Umami, or PostHog.
-          </p>
-
-          <div class="eco-badges" aria-label="Supported integrations">
-            <a class="eco-item" href="#live-scanner">
-              <span class="eco-circle" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              </span>
-              <span>Live Scanner</span>
-            </a>
-
-            <a class="eco-item" href="./docs.html#quickstart">
-              <span class="eco-circle" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-              </span>
-              <span>CLI (uv)</span>
-            </a>
-
-            <a class="eco-item" href="./docs.html#mcp">
-              <span class="eco-circle" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 10h8M8 14h5"/></svg>
-              </span>
-              <span>MCP Server</span>
-            </a>
-
-            <a class="eco-item" href="./docs.html#ci">
-              <span class="eco-circle" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v6a3 3 0 0 0 3 3h6"/></svg>
-              </span>
-              <span>GitHub CI</span>
-            </a>
+        <!-- Interactive 6-Pillar Rubric Explorer -->
+        <section class="rubric-explorer" aria-labelledby="rubric-title">
+          <div class="rubric-head">
+            <div>
+              <h2 id="rubric-title">18 Deterministic Rules Across 6 Pillars</h2>
+              <p class="muted-sm">Click any pillar to inspect exact weights, severity, and pass criteria. Proven on <code>funagigs.com</code> (53 to 100 in 1 run).</p>
+            </div>
+            <a class="text-link" href="./proof.html">View 100/100 proof</a>
           </div>
 
-          <p class="inline-cta-links">
-            Inspect the <a href="./proof.html">funagigs.com 40 to 100 case study</a>, test headlines in the <a href="./studio.html">interactive studio</a>, or browse all <a href="./rules.html">18 grading rules</a>.
-          </p>
+          <div class="rubric-filters" id="hp-rubric-filters" role="tablist" aria-label="Filter rules by pillar">
+            <button type="button" class="chip-btn active" data-rpillar="all">All 18 (100 pts)</button>
+            <button type="button" class="chip-btn" data-rpillar="Technical SEO">Technical SEO (20)</button>
+            <button type="button" class="chip-btn" data-rpillar="GEO & AI Search">GEO &amp; AI (20)</button>
+            <button type="button" class="chip-btn" data-rpillar="Structured Data">Schema (15)</button>
+            <button type="button" class="chip-btn" data-rpillar="Social & Viral Graph">Social (15)</button>
+            <button type="button" class="chip-btn" data-rpillar="CRO & Copy Clarity">CRO (15)</button>
+            <button type="button" class="chip-btn" data-rpillar="Launch & Growth">Launch (15)</button>
+          </div>
+
+          <div class="rubric-list" id="hp-rubric-list"></div>
         </section>
 
-        <div class="hairline" role="separator"></div>
-
-        <section id="faq" aria-labelledby="faq-title">
-          <h2 id="faq-title" class="sec-title">Questions</h2>
+        <!-- Concise FAQ -->
+        <section id="faq" class="faq-compact" aria-labelledby="faq-title">
+          <h2 id="faq-title">Questions</h2>
           <div class="faq-stack">
-            <details class="faq-item" open>
-              <summary>Can I scan my website without installing anything?</summary>
+            <details class="faq-item">
+              <summary>How does the no-install URL scanner work on GitHub Pages?</summary>
               <p>
-                Yes. Paste any public HTTPS URL into the live scanner at the top of this page to audit all 18 SEO, GEO (<code>llms.txt</code>), Schema.org, Social, and CRO rules directly in your browser and download ready-to-deploy fixes.
+                Instant scans run live right in your browser across all 18 SEO, GEO (<code>llms.txt</code>), Schema, Social, and CRO rules. For deep multi-page crawls or sites with strict CORS headers, click <strong>Deep Crawl on GitHub Actions</strong> to run the full SSRF-safe Python engine on GitHub runners and download all 12 deploy files.
               </p>
             </details>
-
             <details class="faq-item">
-              <summary>Does the CLI require API keys or cloud accounts?</summary>
+              <summary>Does GrowthPilot require API keys or external cloud hosting?</summary>
               <p>
-                No. GrowthPilot runs 100% locally on Python 3.10+ using only the standard library with zero external runtime dependencies, built-in SSRF protection, and zero telemetry.
+                No. GrowthPilot runs 100% on pure Python 3.10+ stdlib locally, on GitHub Pages, and on GitHub Actions with zero external runtime dependencies and zero telemetry.
               </p>
             </details>
-
             <details class="faq-item">
-              <summary>How does GrowthPilot work inside AI agents and CI pipelines?</summary>
+              <summary>How do I connect GrowthPilot to AI agents or CI pipelines?</summary>
               <p>
-                Install it as a skill in Claude Code, Cursor, Codex, or Antigravity, start its stdio or Streamable HTTP MCP server with <code>growthpilot --mcp</code> or <code>growthpilot --serve</code>, or add the <code>codesphere-u/growthpilot</code> GitHub Action with SARIF 2.1.0 upload.
+                Install the skill via <code>npx skills add codesphere-u/growthpilot</code>, run <code>growthpilot --mcp</code> for Claude Code, Cursor, or Antigravity, or add <code>codesphere-u/growthpilot@v1</code> to GitHub Actions for PR score gates and SARIF 2.1.0 alerts.
               </p>
             </details>
           </div>
@@ -397,8 +377,6 @@ Generated 12 deploy-ready files in 0.8s with 0 external dependencies.</pre>
 
       <footer class="site-footer">
         <div class="footer-links">
-          <a href="#live-scanner">scan</a>
-          <span>&middot;</span>
           <a href="./studio.html">studio</a>
           <span>&middot;</span>
           <a href="./proof.html">proof</a>
@@ -413,12 +391,12 @@ Generated 12 deploy-ready files in 0.8s with 0 external dependencies.</pre>
           <span>&middot;</span>
           <a href="./sitemap.xml">sitemap.xml</a>
         </div>
-        <div>MIT Licensed &middot; 100% offline stdlib + Live Web Scanner &middot; Works cleanly with Plausible or Umami</div>
+        <div>MIT License &middot; 100% GitHub Pages + Actions &middot; Zero external dependencies &middot; Works with Plausible or Umami</div>
       </footer>
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="./app.js?v=1.5.0" defer></script>
-    <script src="./scanner.js?v=1.5.0" defer></script>
+    <script src="./app.js?v=1.5.1" defer></script>
+    <script src="./scanner.js?v=1.5.1" defer></script>
   </body>
 </html>

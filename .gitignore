@@ -11,7 +11,4 @@ dist/
 .ruff_cache/
 growthpilot-out/
 growthpilot.sarif
-.vercel/
 .DS_Store
-.vercel
-.env*

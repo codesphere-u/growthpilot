@@ -1,0 +1,13 @@
+name: Deep Live URL Audit (GitHub Actions Backend)
+description: Run GrowthPilot's full SSRF-safe Python multi-page crawler on any public URL via GitHub Actions.
+title: "[Audit] "
+labels: ["live-audit"]
+body:
+  - type: input
+    id: url
+    attributes:
+      label: Public Website URL
+      description: Enter the full https:// URL you want GrowthPilot's Python engine to crawl and grade.
+      placeholder: https://yoursite.com
+    validations:
+      required: true

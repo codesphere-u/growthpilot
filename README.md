@@ -14,7 +14,7 @@
 
 **Scan any live website directly in the browser or audit any codebase locally across 18 deterministic SEO, GEO/AEO (`llms.txt`), AI-Bot X-Ray, Schema.org, and CRO rules — generating 12 deploy-ready marketing assets in under a second.**
 
-[**Live Web URL Scanner (Vercel)**](https://growthpilot-tau-mauve.vercel.app) • [**Static Mirror (GitHub Pages)**](https://codesphere-u.github.io/growthpilot/) • [Getting Started](docs/GETTING_STARTED.md) • [Quick Start](#quick-start-by-persona) • [Enterprise & Hosting](#enterprise-features--cloud-hosting-v150) • [GitHub Marketplace Action](#4-cicd--github-marketplace-action-sarif--job-summary) • [MCP & Agents](docs/MCP_AND_AGENTS.md) • [Architecture](docs/ARCHITECTURE.md)
+[**Live Web URL Scanner (GitHub Pages)**](https://codesphere-u.github.io/growthpilot/) • [Deep Audit via GitHub Actions](.github/workflows/web-audit.yml) • [Getting Started](docs/GETTING_STARTED.md) • [Quick Start](#quick-start-by-persona) • [GitHub Marketplace Action](#4-cicd--github-marketplace-action-sarif--job-summary) • [MCP & Agents](docs/MCP_AND_AGENTS.md) • [Architecture](docs/ARCHITECTURE.md)
 
 </div>
 
@@ -201,10 +201,10 @@ growthpilot --serve --host 0.0.0.0 --port 8787
 ```
 
 - **Enterprise Configuration (`growthpilot.config.json`)**: Standardize rule suppressions (`disabled_rules`), brand-specific forbidden copy (`custom_slop_words`), crawl limits (`max_pages`, `concurrency`), CI gates (`min_score`, `fail_on`), and **white-label report branding** (`white_label.brand_name`, `accent_color`, `footer_note`).
-- **One-Click Cloud Deployment**:
-  - **Vercel (`vercel.json` + `api/audit.py`)**: Serves `website/` on Vercel's global Edge CDN while running `/api/audit`, `/api/health`, and `/mcp` on Python Serverless Functions with zero CORS restrictions.
-  - **Cloudflare Workers (`edge-scanner/`)**: Deploy `edge-scanner/worker.js` via Wrangler for ultra-low-cost global edge scanning at millions of requests/month.
-  - **Docker (`Dockerfile`)**: Hardened non-root (`UID 10001`) container with built-in `/api/health` check for Cloud Run, Fly.io, AWS ECS, or Kubernetes.
+- **100% GitHub-Native Hosting (Pages + Actions Backend)**:
+  - **GitHub Pages (`website/`)**: Serves the interactive Live URL Scanner, real-time CRO Copy Grader, and instant `llms.txt` / Schema.org file generator at `https://codesphere-u.github.io/growthpilot/`.
+  - **GitHub Actions Backend (`.github/workflows/web-audit.yml`)**: Runs the full SSRF-safe concurrent Python multi-page crawler on demand via `workflow_dispatch` or `live-audit` issues and uploads the interactive HTML Command Center + all 12 deploy files as downloadable artifacts.
+  - **Self-Hosted Options (`edge-scanner/` & `Dockerfile`)**: Includes a Cloudflare Worker edge scanner template and a hardened non-root (`UID 10001`) Docker container for teams running high-volume private crawlers.
 
 ---
 
