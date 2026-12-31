@@ -1,37 +1,35 @@
-# GrowthPilot — Extended Website Knowledge Pack (`v1.5.0`)
+# GrowthPilot — Complete AI Retrieval & Citation Corpus (llms-full.txt)
 
-> Live Website: https://codesphere-u.github.io/growthpilot/
-> Dedicated Pages: `/studio.html`, `/proof.html`, `/docs.html`, `/rules.html`
-> Source Repository: https://github.com/codesphere-u/growthpilot
-> License: MIT
+> GrowthPilot v2.0 is the Open-Source Dragon Intelligence Platform maintained by Codesphere Innovations. It provides immediate, public-access website intelligence without login, registration, subscriptions, or mandatory API keys.
 
-## Overview
+## 1. Product Philosophy
+- 100% open-source under the MIT License (`https://github.com/codesphere-u/growthpilot`).
+- Zero authentication, zero user accounts, zero paywalls, zero databases (`localStorage` only for optional local report history).
+- Zero external Python runtime dependencies (`dependencies = []` in `pyproject.toml`).
+- Zero fabricated metrics or invented community counters.
 
-GrowthPilot turns any local codebase or public website URL into full-stack Technical SEO, Generative Engine Optimization (GEO / AEO), Schema.org JSON-LD, conversion-focused copywriting, and archetype-specific launch kits in seconds with zero external dependencies, zero API keys, and zero telemetry.
+## 2. 18 Public Platform Modules
+1. Overview
+2. Website Scanner (Live URL + Paste HTML + What-If Fix Simulator)
+3. Deep Crawl (Multi-page route map + GitHub Actions `web-audit.yml` + CLI)
+4. SEO Intelligence (SERP snippet preview, title/meta meters, canonical, alt audit)
+5. GEO Intelligence (`llms.txt` & `llms-full.txt` validation and generator)
+6. AI Search Readiness (RFC 9309 `robots.txt` AI Bot X-Ray + non-JS SSR preview)
+7. Schema Intelligence (JSON-LD entity detection and `@graph` generator)
+8. Performance Analysis (Latency, HTML bytes, render-blocking scripts, caching)
+9. Conversion Intelligence (Live CRO & Anti-Slop Copy Grader + PAS/JTBD/Metric rewrites)
+10. Security Diagnostics (HTTPS, HSTS, CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, mixed content)
+11. Reports (`localStorage` local history + JSON, CSV, and Print/PDF exports)
+12. Developer Tools (7-file deploy pack generator)
+13. API Documentation (Public REST & Cloudflare Edge endpoints)
+14. MCP Integration (Claude Code, Cursor, Antigravity, Windsurf stdio & HTTP)
+15. GitHub Integration (`codesphere-u/growthpilot@v1` Action, SARIF, scheduled regression monitoring)
+16. Documentation
+17. About (Codesphere Innovations)
+18. Open-source Contribution
 
-## 6 Weighted Pillars (100 Points Max)
-
-1. Technical SEO (20 pts): `MKT001` (title), `MKT002` (meta description), `MKT003` (canonical), `MKT004` (sitemap.xml), `MKT005` (`<h1>` and `alt` attributes).
-2. GEO & AI Search (20 pts): `MKT006` (`/llms.txt`), `MKT007` (`/llms-full.txt`), `MKT008` (`robots.txt` AI crawler rules), `MKT009` (factual citability density & SSR FAQ visibility).
-3. Structured Data (15 pts): `MKT010` (`Schema.org` JSON-LD `@graph`), `MKT011` (`manifest.webmanifest`).
-4. Social & Viral Graph (15 pts): `MKT012` (Open Graph tags), `MKT013` (X / Twitter summary card).
-5. CRO & Copy Clarity (15 pts): `MKT014` (clear primary CTA), `MKT015` (zero AI-slop filler copy), `MKT016` (concrete proof density).
-6. Launch & Growth (15 pts): `MKT017` (`LAUNCH_PLAYBOOK.md` & `PROGRAMMATIC_SEO.md`), `MKT018` (privacy-friendly analytics/attribution readiness).
-
-## Real-World Case Study (`https://funagigs.com/`)
-
-Auditing `funagigs.com` caught a `53/100 (Grade D)` initial live score driven by 6 FAQ answers trapped in client-only JS bundles invisible to SSR crawlers and LLMs, 4 duplicate route `<title>` suffixes (`/features`, `/post-a-job`, `/contact`, `/waitlist`), duplicate `"Funa Vault"` keywords, missing `llms.txt`, missing `FAQPage` JSON-LD, and 50 images missing `alt` attributes. Applying GrowthPilot's generated pack elevated the codebase score to `100/100 (Grade A+)`.
-
-## Frequently Asked Questions
-
-### What does GrowthPilot generate?
-Every run outputs 12 files into `--output-dir`: `AUDIT_REPORT.md`, `growthpilot-report.html`, `HEAD_TAGS.html`, `SEO_SCHEMA.jsonld`, `llms.txt`, `llms-full.txt`, `robots.txt`, `sitemap.xml`, `manifest.webmanifest`, `LAUNCH_PLAYBOOK.md`, `PROGRAMMATIC_SEO.md`, and `growth-summary.json` (plus optional `--sarif`).
-
-### Does GrowthPilot require an API key or upload my source code?
-No. Local codebase audits run 100% offline in pure Python 3.10+ stdlib with zero third-party packages and zero telemetry. Live URL audits fetch only user-supplied public pages with a 10-second timeout and 2 MB cap.
-
-### How does the Next.js client-bundle FAQ inspector work?
-During live URL scans, GrowthPilot inspects same-origin `/_next/static/chunks/app/page*.js` bundles and flags an SSR Content Visibility Defect whenever FAQ answers exist in JavaScript state without being rendered in initial HTML.
-
-### Can AI coding agents run GrowthPilot directly?
-Yes. Install the universal Agent Skill (`npx skills add codesphere-u/growthpilot`) or connect the built-in MCP server (`growthpilot --mcp`), which exposes `audit_project`, `analyze_copy_cro`, `generate_geo_seo_pack`, `generate_launch_kit`, `generate_programmatic_seo`, and `apply_marketing_fixes`.
+## 3. Security & Abuse Protection
+- Strict SSRF prevention blocking private IPv4/IPv6 ranges, loopback, CGNAT, and cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`, `fd00:ec2::254`, `.local`, `.internal`).
+- Manual redirect-hop re-validation (every `Location` hop validated before following).
+- Per-IP sliding-window rate limiting and request/response size caps.
+- Text-only MIME type validation preventing open-proxy abuse.

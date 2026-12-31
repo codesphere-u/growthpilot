@@ -1,0 +1,90 @@
+name: Scheduled SEO, GEO & Regression Audit
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "Public URL to monitor for regressions"
+        required: false
+        default: "https://codesphere-u.github.io/growthpilot/"
+        type: string
+      min_score:
+        description: "Minimum acceptable GrowthPilot score (0-100)"
+        required: false
+        default: "90"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-regression-audit
+  cancel-in-progress: true
+
+jobs:
+  regression-monitor:
+    name: Scheduled Live Audit & Regression Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Scheduled Live Audit & Baseline Comparison
+        env:
+          TARGET_URL: ${{ inputs.target_url || 'https://codesphere-u.github.io/growthpilot/' }}
+          MIN_SCORE: ${{ inputs.min_score || '90' }}
+        run: |
+          set +e
+          python3 skills/growthpilot/scripts/growthpilot.py "$TARGET_URL" \
+            --max-pages 15 \
+            --output-dir ./scheduled-audit-out \
+            --csv ./scheduled-audit-out/growth-findings.csv \
+            --sarif ./scheduled-audit-out/growthpilot.sarif \
+            --min-score "$MIN_SCORE"
+          AUDIT_RC=$?
+          set -e
+
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          summary = json.loads(Path("scheduled-audit-out/growth-summary.json").read_text(encoding="utf-8"))
+          min_score = int(os.environ.get("MIN_SCORE", "90"))
+          score = summary["score"]
+          perf = (summary.get("performance_analysis") or {}).get("score", "N/A")
+          sec = (summary.get("security_diagnostics") or {}).get("score", "N/A")
+          status = "PASS" if score >= min_score else "REGRESSION DETECTED"
+
+          lines = [
+              f"## Scheduled GrowthPilot Regression Report ({status})",
+              "",
+              f"- **Target:** `{summary['target']}`",
+              f"- **Growth Score:** `{score}/100` (Baseline >= `{min_score}`, Grade `{summary['grade']}`)",
+              f"- **Performance Score:** `{perf}/100`",
+              f"- **Security Hygiene Score:** `{sec}/100`",
+              f"- **Open Findings:** `{len(summary.get('findings', []))}`",
+              "",
+              "| Pillar | Score | Max | % |",
+              "| :--- | :---: | :---: | :---: |",
+          ]
+          for p in summary.get("pillars", []):
+              lines.append(f"| {p['name']} | {p['score']} | {p['max_score']} | {p['pct']}% |")
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write("\n".join(lines) + "\n")
+          PY
+          exit "$AUDIT_RC"
+
+      - name: Upload Scheduled Audit Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-regression-audit-${{ github.run_id }}
+          path: scheduled-audit-out/
+          retention-days: 30

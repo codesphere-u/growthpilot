@@ -27,8 +27,10 @@ jobs:
             --site-url https://codesphere-u.github.io/growthpilot \
             --output-dir /tmp/gp-dogfood \
             --sarif /tmp/gp-dogfood/growthpilot.sarif \
+            --csv /tmp/gp-dogfood/growth-findings.csv \
             --min-score 95 \
             --fail-on high
+          test -s /tmp/gp-dogfood/growth-findings.csv
           cat /tmp/gp-dogfood/AUDIT_REPORT.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify SSRF guard blocks metadata and loopback URLs

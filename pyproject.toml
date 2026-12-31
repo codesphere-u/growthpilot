@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "growthpilot"
-version = "1.5.0"
-description = "Autonomous Zero-to-One Marketing, Technical SEO, GEO/AEO (llms.txt), CRO & Launch Engine with built-in MCP server."
+version = "2.0.0"
+description = "Open-source Dragon Intelligence Platform for Technical SEO, GEO/AEO (llms.txt), Performance, Security, CRO & Launch Automation."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"

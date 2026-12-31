@@ -490,3 +490,45 @@ def test_robots_directive_parser_and_live_http_server() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_performance_security_csv_and_slop_allow(tmp_path: Path) -> None:
+    prof = growthpilot.build_demo_profile()
+    prof.avg_latency_ms = 1750
+    prof.render_blocking_scripts = 2
+    prof.http_status = 200
+    prof.response_headers = {"x-content-type-options": "nosniff"}
+    prof.mixed_content_urls = ["http://cdn.example.com/legacy.js"]
+
+    audit = growthpilot.evaluate_profile(prof)
+    perf = audit["performance_analysis"]
+    sec = audit["security_diagnostics"]
+
+    assert perf["score"] < 100
+    assert any(f["id"] == "PERF001" for f in perf["findings"])
+    assert any(f["id"] == "PERF003" for f in perf["findings"])
+    assert sec["score"] < 100
+    assert any(f["id"] == "SEC008" for f in sec["findings"])
+    assert "x-content-type-options" in sec["headers_present"]
+    assert "strict-transport-security" in sec["headers_missing"]
+
+    csv_text = growthpilot.render_csv_report(audit)
+    assert "category,rule_id,pillar,severity" in csv_text
+    assert "PERF001" in csv_text
+    assert "SEC008" in csv_text
+
+    csv_out = tmp_path / "findings.csv"
+    rc = growthpilot.main(["--demo", "--output-dir", str(tmp_path / "out"), "--csv", str(csv_out)])
+    assert rc == 0
+    assert csv_out.is_file() and csv_out.stat().st_size > 20
+
+    # Verify data-slop-allow opt-out on intentional headlines while catching un-opted-out slop
+    p_opt = growthpilot.build_demo_profile()
+    p_opt.slop_words_found = []
+    growthpilot._scan_html_signals(
+        '<html><body><h1 data-slop-allow="brand">UNLEASH INTELLIGENCE</h1><p>Clean technical copy.</p></body></html>',
+        p_opt,
+        is_root=True,
+    )
+    assert p_opt.slop_words_found == []
+

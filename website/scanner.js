@@ -1,68 +1,78 @@
-(() => {
+/* ==========================================================================
+   GrowthPilot v2.0 — Cyber-Dragon Public Scanning & Intelligence Engine
+   Zero-auth, 100% client + optional Cloudflare Edge / Local Python API.
+   ========================================================================== */
+(function () {
   "use strict";
 
+  const VERSION = "2.0.0";
+  const STORAGE_KEY = "growthpilot_saved_reports_v2";
   const AI_BOTS = ["OAI-SearchBot", "GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"];
-  const REPO_URL = "https://github.com/codesphere-u/growthpilot";
-
-  const RULES = [
-    ["MKT001", "Technical SEO", "high", 7, "Missing page <title>", "Add a 35-60 character <title> with your primary keyword and brand."],
-    ["MKT002", "Technical SEO", "high", 6, "Missing or weak meta description (50-165 chars)", "Add a 110-155 character <meta name=\"description\"> stating a clear outcome."],
-    ["MKT003", "Technical SEO", "medium", 3, "Missing canonical URL link", "Add <link rel=\"canonical\" href=\"...\"> to consolidate indexing signals."],
-    ["MKT004", "Technical SEO", "medium", 2, "Missing sitemap.xml", "Publish /sitemap.xml and reference it in robots.txt."],
-    ["MKT005", "Technical SEO", "low", 2, "Missing primary <h1> or images missing alt text", "Ensure one clear <h1> headline and descriptive alt attributes on all images."],
-    ["MKT006", "GEO & AI Search", "high", 8, "Missing /llms.txt AI search index", "Deploy /llms.txt so ChatGPT Search, Perplexity, and Claude cite canonical pages."],
-    ["MKT007", "GEO & AI Search", "medium", 4, "Missing /llms-full.txt deep context file", "Publish /llms-full.txt with product facts, routes, and FAQs."],
-    ["MKT008", "GEO & AI Search", "medium", 5, "Missing robots.txt or explicit AI bot allow directives", "Add Allow rules for OAI-SearchBot, GPTBot, ClaudeBot, and PerplexityBot."],
-    ["MKT009", "GEO & AI Search", "low", 3, "Low factual citability density", "Add quantified benchmarks, comparison tables, or FAQ blocks in SSR HTML."],
-    ["MKT010", "Structured Data", "high", 11, "Missing Schema.org JSON-LD (application/ld+json)", "Embed Organization, WebSite, SoftwareApplication, or FAQPage JSON-LD."],
-    ["MKT011", "Structured Data", "low", 4, "Missing web app manifest", "Link a valid manifest.webmanifest in <head>."],
-    ["MKT012", "Social & Viral Graph", "high", 10, "Missing OpenGraph metadata (og:title, og:description, og:image)", "Add og:title, og:description, and a 1200x630 og:image for rich link cards."],
-    ["MKT013", "Social & Viral Graph", "medium", 5, "Missing X / Twitter summary card metadata", "Add twitter:card=summary_large_image with title and image."],
-    ["MKT014", "CRO & Copy Clarity", "high", 7, "Missing clear above-the-fold CTA", "Include an explicit action CTA (Start Free, Book Demo, Install, Get Started)."],
-    ["MKT015", "CRO & Copy Clarity", "medium", 4, "AI-slop buzzwords detected in visible copy", "Replace vague hype (revolutionary, seamlessly, unleash, delve) with concrete metrics."],
-    ["MKT016", "CRO & Copy Clarity", "medium", 4, "Low social proof density", "Surface benchmarks, user counts, customer quotes, or security guarantees."],
-    ["MKT017", "Launch & Growth", "medium", 10, "Missing structured launch and programmatic SEO footprint", "Deploy llms.txt + llms-full.txt across multi-page canonical routes."],
-    ["MKT018", "Launch & Growth", "low", 5, "No analytics or conversion attribution hook detected", "Add Plausible, PostHog, Umami, Fathom, or gtag."],
+  const AI_SLOP_WORDS = [
+    "revolutionary",
+    "game-changing",
+    "game changing",
+    "unleash",
+    "unlock the power",
+    "seamlessly",
+    "next-generation",
+    "next-gen",
+    "cutting-edge",
+    "synergy",
+    "delve",
+    "tapestry",
+    "elevate",
+    "supercharge",
+    "paradigm shift",
+    "world-class",
+    "all-in-one magic",
+    "transformative",
   ];
 
-  const PILLARS_MAX = {
+  const CTA_RE =
+    /\b(?:get started|start free|try free|book a demo|install|pip install|npx |uvx |brew install|sign up|launch|download|deploy now|join waitlist|scan a website)\b/i;
+  const PROOF_RE =
+    /(?:\b\d+(?:\.\d+)?%|\b\d+x\b|\b\d+\s*(?:ms|seconds|minutes|users|teams|stars|tests|rules|checks)\b|\b(?:benchmark|case study|testimonial|trusted by|open-source|mit license|soc2|gdpr|zero-dependency)\b)/gi;
+  const ANALYTICS_RE =
+    /\b(?:plausible|posthog|gtag|googletagmanager|google-analytics|umami|fathom|mixpanel|amplitude|@vercel\/analytics|clarity)\b/i;
+
+  const PILLAR_MAX = {
     "Technical SEO": 20,
-    "GEO & AI Search": 20,
-    "Structured Data": 15,
-    "Social & Viral Graph": 15,
-    "CRO & Copy Clarity": 15,
-    "Launch & Growth": 15,
+    "GEO & AI Search": 25,
+    "Schema & Structured Data": 15,
+    "Social & OpenGraph": 10,
+    "CRO & Copywriting": 20,
+    "Launch & Growth Infra": 10,
   };
 
-  const SLOP_WORDS = [
-    "revolutionary", "game-changing", "game changing", "unleash", "unlock the power",
-    "seamlessly", "next-generation", "next-gen", "cutting-edge", "synergy",
-    "delve", "tapestry", "elevate", "supercharge", "paradigm shift", "world-class", "transformative", "empowers",
-  ];
-
-  const CTA_RE = /\b(?:get started|start free|try free|book a demo|install|pip install|npx |uvx |brew install|sign up|launch|download|deploy now|join waitlist|run audit|scan now|scan url)\b/i;
-  const PROOF_RE = /(?:\b\d+(?:\.\d+)?%|\b\d+x\b|\b\d+\s*(?:ms|seconds|minutes|users|teams|stars|tests|rules|checks|files)\b|\b(?:benchmark|case study|testimonial|trusted by|open-source|mit license|soc2|gdpr|zero-dependency)\b)/gi;
-  const ANALYTICS_RE = /\b(?:plausible|posthog|gtag|googletagmanager|google-analytics|umami|fathom|mixpanel|amplitude|segment|clarity)\b/i;
-  const PRIVATE_HOST_RE = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.|\[?::1\]?|172\.(1[6-9]|2\d|3[01])\.)/i;
-
-  const INSTALL_CMDS = {
-    cli: "uv tool install git+https://github.com/codesphere-u/growthpilot && growthpilot . --fix",
-    skill: "npx skills add codesphere-u/growthpilot",
-    mcp: "growthpilot --mcp",
-    action: "uses: codesphere-u/growthpilot@v1",
-    serve: "growthpilot --serve --port 8787",
+  const RULES = {
+    MKT001: ["Technical SEO", "high", "Missing page <title>", "Add a 35-60 character <title> containing primary keyword and brand.", 7],
+    MKT002: ["Technical SEO", "high", "Missing or weak meta description (<50 or >165 chars)", "Add a 110-155 character <meta name=\"description\"> stating concrete outcome.", 6],
+    MKT003: ["Technical SEO", "medium", "Missing canonical URL declaration", "Add <link rel=\"canonical\" href=\"...\"> to prevent duplicate indexing.", 3],
+    MKT004: ["Technical SEO", "medium", "Missing sitemap.xml", "Publish /sitemap.xml listing all indexable public routes.", 2],
+    MKT005: ["Technical SEO", "low", "Missing primary <h1> or images missing alt attributes", "Ensure one clear <h1> headline and descriptive alt attributes on every <img>.", 2],
+    MKT006: ["GEO & AI Search", "critical", "Missing /llms.txt AI discovery manifest", "Publish /llms.txt with concise product summary, capabilities, and links.", 10],
+    MKT007: ["GEO & AI Search", "high", "Missing /llms-full.txt deep AI context corpus", "Publish /llms-full.txt containing architecture, FAQ, and comparison facts.", 6],
+    MKT008: ["GEO & AI Search", "high", "Missing robots.txt or AI crawler directives", "Allow OAI-SearchBot, GPTBot, ClaudeBot, PerplexityBot, and Google-Extended in /robots.txt.", 5],
+    MKT009: ["GEO & AI Search", "medium", "Low factual citability density", "Add structured tables, concrete metrics, or FAQ details blocks for AI retrieval.", 4],
+    MKT010: ["Schema & Structured Data", "high", "Missing Schema.org JSON-LD structured data", "Embed <script type=\"application/ld+json\"> with Organization, WebSite, and SoftwareApplication.", 11],
+    MKT011: ["Schema & Structured Data", "low", "Missing web app manifest link", "Publish /manifest.webmanifest and link it via <link rel=\"manifest\">.", 4],
+    MKT012: ["Social & OpenGraph", "medium", "Missing OpenGraph og:title or og:image tags", "Add og:title, og:description, og:url, and a 1200x630 og:image meta tag.", 6],
+    MKT013: ["Social & OpenGraph", "low", "Missing Twitter/X card meta tags", "Add <meta name=\"twitter:card\" content=\"summary_large_image\">.", 4],
+    MKT014: ["CRO & Copywriting", "high", "Missing clear primary call-to-action", "Place an explicit action CTA above the fold with concrete next step.", 8],
+    MKT015: ["CRO & Copywriting", "medium", "Generic AI-slop buzzwords detected in copy", "Replace vague hype adjectives with measurable engineering outcomes.", 6],
+    MKT016: ["CRO & Copywriting", "medium", "Insufficient verifiable proof signals", "Include benchmarks, open-source license, test counts, or real case-study metrics.", 6],
+    MKT017: ["Launch & Growth Infra", "medium", "Missing launch or programmatic SEO assets", "Publish structured documentation, comparison pages, or launch distribution playbooks.", 6],
+    MKT018: ["Launch & Growth Infra", "low", "No privacy-friendly or product analytics detected", "Configure Plausible, Umami, PostHog, or another event tracker to measure conversions.", 4],
   };
 
-  function gradeFor(score) {
-    if (score >= 95) return "A+";
-    if (score >= 88) return "A";
-    if (score >= 78) return "B";
-    if (score >= 65) return "C";
-    if (score >= 50) return "D";
-    return "F";
-  }
+  let currentAudit = null;
+  let currentMode = "url";
+  let currentSeverityFilter = "all";
+  let activePackFile = "llms.txt";
+  const simulatedFixes = new Set();
 
-  function esc(str) {
+  function escHtml(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
@@ -70,64 +80,41 @@
       .replace(/"/g, "&quot;");
   }
 
-  function showToastMsg(msg) {
-    const t = document.getElementById("toast");
-    if (!t) return;
-    t.textContent = msg;
-    t.classList.add("show");
-    clearTimeout(t._timer);
-    t._timer = setTimeout(() => t.classList.remove("show"), 2000);
-  }
-
-  async function copyText(text, label) {
-    try {
-      await navigator.clipboard.writeText(text);
-      showToastMsg(label || "Copied to clipboard");
-    } catch {
-      showToastMsg("Select text and press Cmd+C");
-    }
-  }
-
-  function downloadFile(filename, content) {
-    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(a.href);
-      a.remove();
-    }, 300);
+  function stripTags(html) {
+    return String(html || "")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
   }
 
   function normalizeTargetUrl(raw) {
     let val = String(raw || "").trim();
-    if (!val) throw new Error("Enter a public website URL such as https://funagigs.com.");
-    if (!/^https?:\/\//i.test(val)) val = `https://${val}`;
-    let parsed;
-    try {
-      parsed = new URL(val);
-    } catch {
-      throw new Error("Enter a valid public http:// or https:// URL.");
+    if (!val) throw new Error("Enter a public website URL to scan.");
+    if (!/^https?:\/\//i.test(val)) val = "https://" + val;
+    const u = new URL(val);
+    if (u.protocol !== "http:" && u.protocol !== "https:") {
+      throw new Error("Only http:// and https:// URLs are supported.");
     }
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      throw new Error("Only http:// and https:// URLs can be scanned.");
-    }
-    if (PRIVATE_HOST_RE.test(parsed.hostname) || parsed.hostname.endsWith(".local")) {
-      throw new Error("Private or localhost URLs are blocked in public scan mode. Use the CLI with --allow-private-net locally.");
-    }
-    return parsed.toString();
+    return u.toString();
   }
 
-  function ghDeepAuditUrl(targetUrl) {
-    if (!targetUrl) return `${REPO_URL}/issues/new?template=url-audit.yml`;
-    const title = encodeURIComponent(`[Audit] ${targetUrl}`);
-    const body = encodeURIComponent(`### Public Website URL\n\n${targetUrl}`);
-    return `${REPO_URL}/issues/new?template=url-audit.yml&labels=live-audit&title=${title}&body=${body}`;
+  function setPipelineStage(stageIdx) {
+    const steps = document.querySelectorAll(".pipe-step");
+    steps.forEach((el, idx) => {
+      el.classList.remove("is-active", "is-done");
+      if (idx < stageIdx) el.classList.add("is-done");
+      else if (idx === stageIdx) el.classList.add("is-active");
+    });
   }
 
-  async function fetchWithTimeout(url, opts = {}, timeoutMs = 10000) {
+  function setStatus(msg, isError) {
+    const el = document.getElementById("scan-status");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.toggle("is-error", Boolean(isError));
+  }
+
+  async function fetchWithTimeout(url, opts, timeoutMs) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -137,1080 +124,1063 @@
     }
   }
 
-  async function tryLocalServeApi(target) {
-    // Only hits /api/audit when running locally via `growthpilot --serve` (localhost)
-    const host = window.location.hostname;
-    if (host !== "localhost" && host !== "127.0.0.1" && !window.GROWTHPILOT_API_URL) {
-      return null;
+  async function tryEdgeApi(targetUrl) {
+    const endpoints = [];
+    if (window.GROWTHPILOT_EDGE_URL) endpoints.push(window.GROWTHPILOT_EDGE_URL);
+    if (location.protocol === "http:" || location.protocol === "https:") {
+      if (!location.hostname.endsWith("github.io")) {
+        endpoints.push(`${location.origin}/api/audit`);
+      }
     }
-    const base = (window.GROWTHPILOT_API_URL || "").replace(/\/+$/, "");
-    const endpoint = base ? `${base}/api/audit` : "/api/audit";
-    try {
-      const res = await fetchWithTimeout(
-        endpoint,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ target, max_pages: 8, include_html: true }),
-        },
-        18000
-      );
-      if (!res.ok) return null;
-      const ct = res.headers.get("content-type") || "";
-      if (!ct.includes("application/json")) return null;
-      return await res.json();
-    } catch {
-      return null;
+    for (const ep of endpoints) {
+      try {
+        const res = await fetchWithTimeout(
+          ep,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ target: targetUrl }),
+          },
+          10000
+        );
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (data && (data.root || data.pillars)) return { kind: "edge", data };
+      } catch (edgeErr) {
+        console.debug("GrowthPilot edge API unavailable, falling back to browser fetch:", edgeErr);
+      }
     }
+    return null;
   }
 
-  async function fetchTextBrowser(url, opts = {}) {
+  async function fetchTextDirectOrRelay(url, timeoutMs) {
     const started = performance.now();
-    // 1. Always try direct browser fetch first (instant for same-origin and CORS-enabled sites like funagigs.com)
+    // 1. Direct CORS fetch
     try {
-      const res = await fetchWithTimeout(url, { mode: "cors" }, opts.directTimeoutMs || 5500);
-      const latencyMs = Math.round(performance.now() - started);
+      const res = await fetchWithTimeout(url, { mode: "cors" }, Math.min(4500, timeoutMs));
       if (res.ok) {
-        return { ok: true, status: res.status, text: await res.text(), latencyMs, mode: "direct" };
+        const text = await res.text();
+        const headers = {};
+        [
+          "strict-transport-security",
+          "content-security-policy",
+          "x-content-type-options",
+          "x-frame-options",
+          "referrer-policy",
+          "permissions-policy",
+          "cache-control",
+          "content-encoding",
+        ].forEach((h) => {
+          const v = res.headers.get(h);
+          if (v) headers[h] = v;
+        });
+        return {
+          ok: true,
+          text,
+          status: res.status,
+          finalUrl: res.url || url,
+          latencyMs: Math.round(performance.now() - started),
+          headers,
+          via: "direct-cors",
+        };
       }
-      // Server responded with valid CORS headers (e.g. 404 on /llms.txt) — no need to hit relays
-      return { ok: false, status: res.status, text: "", latencyMs, mode: "direct" };
-    } catch {
-      // Blocked by target CORS policy or network error — fall through to relays
+    } catch (corsErr) {
+      console.debug("Direct CORS fetch blocked, trying public relays:", corsErr);
     }
 
-    if (opts.skipRelays) {
-      return { ok: false, status: 0, text: "", latencyMs: Math.round(performance.now() - started), mode: "none" };
-    }
-
-    const relayTimeout = opts.relayTimeoutMs || 6000;
-    const relayAttempts = [
-      async () => {
-        const res = await fetchWithTimeout(`https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`, {}, relayTimeout);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const text = await res.text();
-        if (!text) throw new Error("empty");
-        return text;
+    // 2. Parallel public CORS relays
+    const enc = encodeURIComponent(url);
+    const relays = [
+      {
+        name: "allorigins",
+        run: async () => {
+          const r = await fetchWithTimeout(`https://api.allorigins.win/raw?url=${enc}`, {}, timeoutMs);
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const t = await r.text();
+          if (!t || t.length < 20) throw new Error("Empty body");
+          return t;
+        },
       },
-      async () => {
-        const res = await fetchWithTimeout(`https://api.allorigins.win/get?url=${encodeURIComponent(url)}`, {}, relayTimeout);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const payload = await res.json();
-        const text = payload && typeof payload.contents === "string" ? payload.contents : "";
-        if (!text) throw new Error("empty");
-        return text;
+      {
+        name: "codetabs",
+        run: async () => {
+          const r = await fetchWithTimeout(`https://api.codetabs.com/v1/proxy?quest=${enc}`, {}, timeoutMs);
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const t = await r.text();
+          if (!t || t.length < 20) throw new Error("Empty body");
+          return t;
+        },
       },
-      async () => {
-        const res = await fetchWithTimeout(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`, {}, relayTimeout);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const text = await res.text();
-        if (!text) throw new Error("empty");
-        return text;
+      {
+        name: "corsproxy",
+        run: async () => {
+          const r = await fetchWithTimeout(`https://corsproxy.io/?url=${enc}`, {}, timeoutMs);
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const t = await r.text();
+          if (!t || t.length < 20) throw new Error("Empty body");
+          return t;
+        },
       },
     ];
 
     try {
-      const text = await Promise.any(relayAttempts.map((fn) => fn()));
-      return { ok: true, status: 200, text, latencyMs: Math.round(performance.now() - started), mode: "relay" };
-    } catch {
-      return { ok: false, status: 0, text: "", latencyMs: Math.round(performance.now() - started), mode: "none" };
-    }
-  }
-
-  async function fetchMicrolinkFallback(targetUrl) {
-    const started = performance.now();
-    try {
-      const res = await fetchWithTimeout(
-        `https://api.microlink.io/?url=${encodeURIComponent(targetUrl)}`,
-        { mode: "cors" },
-        7500
-      );
-      if (!res.ok) return null;
-      const payload = await res.json();
-      if (!payload || payload.status !== "success" || !payload.data) return null;
-      const d = payload.data;
-      const title = d.title || "";
-      const desc = d.description || "";
-      const canonical = d.url || targetUrl;
-      const ogImg = (d.image && d.image.url) || (d.logo && d.logo.url) || "";
-      const html = [
-        "<!doctype html><html><head>",
-        title ? `<title>${esc(title)}</title>` : "",
-        desc ? `<meta name="description" content="${esc(desc)}" />` : "",
-        canonical ? `<link rel="canonical" href="${esc(canonical)}" />` : "",
-        title || ogImg ? `<meta property="og:title" content="${esc(title)}" />` : "",
-        ogImg ? `<meta property="og:image" content="${esc(ogImg)}" />` : "",
-        ogImg ? `<meta name="twitter:card" content="summary_large_image" />` : "",
-        "</head><body>",
-        title ? `<h1>${esc(title)}</h1>` : "",
-        desc ? `<p>${esc(desc)}</p>` : "",
-        "</body></html>",
-      ].join("");
+      const text = await Promise.any(relays.map((r) => r.run()));
       return {
-        html,
+        ok: true,
+        text,
+        status: 200,
+        finalUrl: url,
         latencyMs: Math.round(performance.now() - started),
+        headers: {},
+        via: "cors-relay",
       };
     } catch {
+      return {
+        ok: false,
+        text: "",
+        status: 0,
+        finalUrl: url,
+        latencyMs: Math.round(performance.now() - started),
+        headers: {},
+        via: "blocked",
+      };
+    }
+  }
+
+  async function fetchMicrolinkFallback(url) {
+    const started = performance.now();
+    try {
+      const r = await fetchWithTimeout(`https://api.microlink.io/?url=${encodeURIComponent(url)}`, {}, 8000);
+      if (!r.ok) return null;
+      const json = await r.json();
+      const d = json && json.data;
+      if (!d || (!d.title && !d.description)) return null;
+      const syntheticHtml = `<!doctype html><html><head><title>${escHtml(d.title || "")}</title><meta name="description" content="${escHtml(d.description || "")}"><link rel="canonical" href="${escHtml(d.url || url)}">${d.image && d.image.url ? `<meta property="og:title" content="${escHtml(d.title || "")}"><meta property="og:image" content="${escHtml(d.image.url)}"><meta name="twitter:card" content="summary_large_image">` : ""}</head><body><h1>${escHtml(d.title || "")}</h1><p>${escHtml(d.description || "")}</p></body></html>`;
+      return {
+        ok: true,
+        text: syntheticHtml,
+        status: 200,
+        finalUrl: d.url || url,
+        latencyMs: Math.round(performance.now() - started),
+        headers: {},
+        via: "microlink-metadata",
+      };
+    } catch (mlErr) {
+      console.debug("Microlink metadata fallback unavailable:", mlErr);
       return null;
     }
   }
 
-  function parseAllowedAiBots(robotsTxt) {
-    if (!robotsTxt) return [];
-    const allowed = new Set();
-    const groups = String(robotsTxt).split(/\r?\n\s*\r?\n/);
-    for (const block of groups) {
-      const lines = block
-        .split(/\r?\n/)
-        .map((l) => l.replace(/#.*$/, "").trim())
-        .filter(Boolean);
-      const agents = [];
-      let hasAllowRoot = false;
-      let hasDisallowRoot = false;
-      for (const line of lines) {
-        const ua = line.match(/^user-agent:\s*(.+)$/i);
-        if (ua) {
-          agents.push(ua[1].trim().toLowerCase());
-          continue;
-        }
-        if (/^allow:\s*\/\s*$/i.test(line)) hasAllowRoot = true;
-        if (/^disallow:\s*\/\s*$/i.test(line)) hasDisallowRoot = true;
-      }
-      if (hasAllowRoot && !hasDisallowRoot) {
+  function parseRobotsDirectives(robotsTxt) {
+    const text = String(robotsTxt || "");
+    const blocks = text.split(/\n\s*\n/);
+    let wildcardBlocked = false;
+    const states = {};
+    for (const block of blocks) {
+      const agents = [...block.matchAll(/^\s*user-agent\s*:\s*(\S+)/gim)].map((m) => m[1].toLowerCase());
+      const disallows = [...block.matchAll(/^\s*disallow\s*:\s*(.*)$/gim)].map((m) => m[1].trim());
+      const allows = [...block.matchAll(/^\s*allow\s*:\s*(.*)$/gim)].map((m) => m[1].trim());
+      const rootBlocked = disallows.includes("/") && !allows.includes("/");
+      for (const a of agents) {
+        if (a === "*") wildcardBlocked = rootBlocked;
         for (const bot of AI_BOTS) {
-          if (agents.includes(bot.toLowerCase())) allowed.add(bot);
+          if (a === bot.toLowerCase()) states[bot] = rootBlocked ? "blocked" : "allowed";
         }
       }
     }
-    return AI_BOTS.filter((b) => allowed.has(b));
-  }
-
-  function buildGeoPackFromSignals(name, siteUrl, desc, routes) {
-    const base = String(siteUrl || "https://example.com").replace(/\/+$/, "");
-    const routeLines = (routes && routes.length ? routes : ["/"]).slice(0, 12).map((r) => `- [${r === "/" ? "Home" : r}](${base}${r})`).join("\n");
+    const allowedBots = [];
+    for (const bot of AI_BOTS) {
+      const st = states[bot];
+      if (st === "allowed" || (!st && !wildcardBlocked)) allowedBots.push(bot);
+    }
     return {
-      "llms.txt": `# ${name}\n> ${desc}\n\n## Core Pages\n${routeLines}\n- [Sitemap](${base}/sitemap.xml)\n- [Extended Context](${base}/llms-full.txt)\n`,
-      "robots.txt": `User-agent: *\nAllow: /\n\nUser-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: GPTBot\nAllow: /\n\nUser-agent: ClaudeBot\nAllow: /\n\nUser-agent: PerplexityBot\nAllow: /\n\nUser-agent: Google-Extended\nAllow: /\n\nSitemap: ${base}/sitemap.xml\n`,
-      "SEO_SCHEMA.jsonld": JSON.stringify(
-        {
-          "@context": "https://schema.org",
-          "@graph": [
-            { "@type": "Organization", "@id": `${base}/#org`, name, url: `${base}/` },
-            { "@type": "WebSite", "@id": `${base}/#website`, name, url: `${base}/`, description: desc, publisher: { "@id": `${base}/#org` } },
-          ],
-        },
-        null,
-        2
-      ),
-      "HEAD_TAGS.html": [
-        `<title>${name} | ${desc.slice(0, 56)}</title>`,
-        `<meta name="description" content="${desc.slice(0, 155)}" />`,
-        `<link rel="canonical" href="${base}/" />`,
-        `<meta property="og:type" content="website" />`,
-        `<meta property="og:title" content="${name}" />`,
-        `<meta property="og:description" content="${desc.slice(0, 155)}" />`,
-        `<meta property="og:url" content="${base}/" />`,
-        `<meta property="og:image" content="${base}/og-image.png" />`,
-        `<meta name="twitter:card" content="summary_large_image" />`,
-      ].join("\n"),
+      hasAiRules: AI_BOTS.some((b) => text.toLowerCase().includes(b.toLowerCase())),
+      allowedBots,
     };
   }
 
-  function setPipelineState(stepName, state) {
-    const pipe = document.getElementById("live-scan-pipeline");
-    if (!pipe) return;
-    pipe.hidden = false;
-    const el = pipe.querySelector(`[data-step="${stepName}"]`);
-    if (!el) return;
-    el.classList.remove("active", "done");
-    if (state) el.classList.add(state);
+  function extractSlopWords(rawHtml) {
+    const visible = String(rawHtml || "")
+      .replace(/<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/gi, " ")
+      .replace(/<([a-z0-9]+)\b[^>]*\bdata-slop-allow\b[^>]*>[\s\S]*?<\/\1>/gi, " ");
+    const low = stripTags(visible).toLowerCase();
+    const hits = [];
+    for (const w of AI_SLOP_WORDS) {
+      const re = new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+      if (re.test(low) && !hits.includes(w)) hits.push(w);
+    }
+    return hits;
   }
 
-  function resetPipeline() {
-    const pipe = document.getElementById("live-scan-pipeline");
-    if (!pipe) return;
-    pipe.querySelectorAll(".ls-step").forEach((el) => el.classList.remove("active", "done"));
+  function analyzeCroCopy(text, productName) {
+    const clean = String(text || "").trim();
+    const words = clean ? clean.split(/\s+/).length : 0;
+    const slop = [];
+    const low = clean.toLowerCase();
+    for (const w of AI_SLOP_WORDS) {
+      const re = new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+      if (re.test(low)) slop.push(w);
+    }
+    const hasCta = CTA_RE.test(clean);
+    const proofHits = (clean.match(PROOF_RE) || []).length;
+    const clarity = words >= 8 && words <= 45 ? 92 : words > 0 ? 74 : 20;
+    const ctaScore = hasCta ? 94 : 42;
+    const proofScore = Math.min(100, 35 + proofHits * 25);
+    const antiSlop = Math.max(20, 100 - slop.length * 22);
+    const overall = Math.round((clarity + ctaScore + proofScore + antiSlop) / 4);
+    const issues = [];
+    if (!hasCta) issues.push("Add an explicit action CTA (e.g. Install, Scan, Start Free, or Get Started).");
+    if (slop.length) issues.push(`Remove generic buzzwords: ${slop.join(", ")}.`);
+    if (proofHits === 0) issues.push("Add at least one concrete metric, benchmark, or verifiable fact.");
+    if (words < 8) issues.push("Expand the value proposition to state who it serves and the measurable outcome.");
+
+    const brand = productName || "Your Product";
+    return {
+      overall_cro_score: overall,
+      clarity_score: clarity,
+      cta_score: ctaScore,
+      proof_score: proofScore,
+      anti_slop_score: antiSlop,
+      slop_words: slop,
+      issues,
+      rewrites: {
+        pas: `Stop shipping invisible pages that AI search ignores. ${brand} audits 18 SEO, GEO, and performance signals in seconds. Run your first scan now.`,
+        jtbd: `When engineering teams launch a new site, ${brand} generates verified llms.txt, JSON-LD, and security diagnostics automatically with zero setup.`,
+        metric: `${brand}: 18 deterministic checks, 0 auth gates, 100% open-source. Audit any public URL and export JSON, CSV, or PDF in under 2 seconds.`,
+      },
+    };
   }
 
-  function scoreHtmlContent(htmlText, targetUrl, extra = {}) {
-    const parsed = new URL(targetUrl);
-    const subpathBase = parsed.pathname.endsWith("/")
-      ? `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`
-      : parsed.origin;
-    const robotsTxt = extra.robotsTxt || "";
-    const llmsTxt = extra.llmsTxt || "";
-    const llmsFullTxt = extra.llmsFullTxt || "";
-    const sitemapXml = extra.sitemapXml || "";
+  function evaluateHtmlAudit(targetUrl, rootRes, extras) {
+    const html = rootRes.text || "";
+    const parsedUrl = new URL(targetUrl);
+    const origin = parsedUrl.origin;
+    const titleM = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const titleText = titleM ? stripTags(titleM[1]).slice(0, 110) : "";
+    const descM =
+      html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i) ||
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i);
+    const descText = descM ? descM[1].trim() : "";
 
-    const doc = new DOMParser().parseFromString(htmlText, "text/html");
-    const title = (doc.querySelector("title")?.textContent || "").trim();
-    const metaDesc = (doc.querySelector('meta[name="description"]')?.getAttribute("content") || "").trim();
-    const canonical = (doc.querySelector('link[rel="canonical"]')?.getAttribute("href") || "").trim();
-    const hasManifest = Boolean(doc.querySelector('link[rel="manifest"]'));
-    const hasH1 = Boolean(doc.querySelector("h1"));
-    const imgs = Array.from(doc.querySelectorAll("img"));
-    const missingAlt = imgs.filter((img) => !(img.getAttribute("alt") || "").trim()).length;
-
-    const hasOg = Boolean(doc.querySelector('meta[property="og:title"], meta[property="og:image"]'));
-    const hasTw = Boolean(doc.querySelector('meta[name="twitter:card"], meta[name="twitter:title"]'));
+    const hasTitle = titleText.length > 0;
+    const hasMetaDesc = descText.length >= 50 && descText.length <= 165;
+    const hasCanonical = /<link[^>]+rel=["']canonical["']/i.test(html);
+    const hasH1 = /<h1[\s>]/i.test(html);
+    const imgTags = html.match(/<img\b[^>]*>/gi) || [];
+    let imagesMissingAlt = 0;
+    for (const img of imgTags) {
+      if (!/\balt=["'][^"']+["']/i.test(img)) imagesMissingAlt += 1;
+    }
 
     const schemaTypes = [];
-    doc.querySelectorAll('script[type="application/ld+json"]').forEach((node) => {
-      const raw = node.textContent || "";
-      for (const m of raw.matchAll(/"@type"\s*:\s*"([A-Za-z0-9_]+)"/g)) {
-        if (!schemaTypes.includes(m[1])) schemaTypes.push(m[1]);
+    for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+      for (const tm of m[1].matchAll(/"@type"\s*:\s*"([A-Za-z0-9]+)"/g)) {
+        if (!schemaTypes.includes(tm[1])) schemaTypes.push(tm[1]);
       }
-    });
-
-    const clone = doc.body ? doc.body.cloneNode(true) : null;
-    if (clone) {
-      clone.querySelectorAll("script, style, noscript, svg").forEach((n) => n.remove());
     }
-    const visibleText = ((clone ? clone.textContent : "") || "").replace(/\s+/g, " ").trim();
-    const fullSignalsText = `${title} ${metaDesc} ${visibleText}`;
-    const lowerVisible = fullSignalsText.toLowerCase();
+    const hasJsonLd = schemaTypes.length > 0 || /application\/ld\+json/i.test(html);
+    const hasManifest = /rel=["']manifest["']/i.test(html);
+    const hasOg = /property=["']og:title["']/i.test(html) && /property=["']og:image["']/i.test(html);
+    const hasTwitter = /name=["']twitter:card["']/i.test(html);
+    const hasCta = CTA_RE.test(html);
+    const hasAnalytics = ANALYTICS_RE.test(html);
 
-    const slopFound = SLOP_WORDS.filter((w) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(lowerVisible));
-    const hasCta = CTA_RE.test(fullSignalsText);
-    const proofCount = (fullSignalsText.match(PROOF_RE) || []).length;
-    const citabilityCount =
-      (visibleText.match(/(?:\b\d+(?:\.\d+)?%|\b\d+x\b|\b\d+\s*(?:ms|seconds|minutes|rules|checks|files)\b)/gi) || []).length +
-      (schemaTypes.includes("FAQPage") ? 2 : 0) +
-      (llmsTxt ? 1 : 0);
-    const hasAnalytics = ANALYTICS_RE.test(htmlText);
+    const visibleHtml = html.replace(/<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/gi, " ");
+    const proofCount = (visibleHtml.match(PROOF_RE) || []).length;
+    const citabilityCount = (visibleHtml.match(/(?:<table\b|<dl\b|<details\b|\b\d+(?:\.\d+)?%)/gi) || []).length;
+    const slopWords = extractSlopWords(html);
 
-    const allowedBots = parseAllowedAiBots(robotsTxt);
-    const hasAiCrawlerRules = allowedBots.length > 0;
+    const hasRobots = Boolean(extras.robots && extras.robots.trim().length > 5);
+    const hasSitemap = Boolean(extras.sitemap && /<urlset|<sitemapindex/i.test(extras.sitemap));
+    const hasLlms = Boolean(extras.llms && extras.llms.trim().length > 20);
+    const hasLlmsFull = Boolean(extras.llmsFull && extras.llmsFull.trim().length > 20);
+    const robotsInfo = parseRobotsDirectives(extras.robots || "");
 
-    const routes = ["/"];
-    doc.querySelectorAll("a[href]").forEach((a) => {
-      const href = a.getAttribute("href") || "";
-      if (href.startsWith("/") && !href.startsWith("//") && href.length < 64 && !routes.includes(href)) {
-        routes.push(href);
+    // Internal routes discovered
+    const routeSet = new Set([parsedUrl.pathname || "/"]);
+    for (const hm of html.matchAll(/href=["'](\/[a-zA-Z0-9/_.-]{1,80})["']/g)) {
+      const r = hm[1].split("#")[0].split("?")[0];
+      if (r && !r.startsWith("//") && !/\.(?:png|jpg|jpeg|svg|ico|css|js|woff2|webp)$/i.test(r)) {
+        routeSet.add(r);
+        if (routeSet.size >= 18) break;
       }
-    });
+    }
 
+    // Core 18 rules
     const triggered = [];
-    if (!title || title.length < 8) triggered.push("MKT001");
-    if (!metaDesc || metaDesc.length < 50 || metaDesc.length > 165) triggered.push("MKT002");
-    if (!canonical) triggered.push("MKT003");
-    if (!sitemapXml) triggered.push("MKT004");
-    if (!hasH1 || missingAlt > 0) triggered.push("MKT005");
-    if (!llmsTxt) triggered.push("MKT006");
-    if (!llmsFullTxt) triggered.push("MKT007");
-    if (!robotsTxt || !hasAiCrawlerRules) triggered.push("MKT008");
+    if (!hasTitle) triggered.push("MKT001");
+    if (!hasMetaDesc) triggered.push("MKT002");
+    if (!hasCanonical) triggered.push("MKT003");
+    if (!hasSitemap) triggered.push("MKT004");
+    if (!hasH1 || imagesMissingAlt > 0) triggered.push("MKT005");
+    if (!hasLlms) triggered.push("MKT006");
+    if (!hasLlmsFull) triggered.push("MKT007");
+    if (!hasRobots || !robotsInfo.hasAiRules) triggered.push("MKT008");
     if (citabilityCount < 2) triggered.push("MKT009");
-    if (schemaTypes.length === 0) triggered.push("MKT010");
+    if (!hasJsonLd) triggered.push("MKT010");
     if (!hasManifest) triggered.push("MKT011");
     if (!hasOg) triggered.push("MKT012");
-    if (!hasTw) triggered.push("MKT013");
+    if (!hasTwitter) triggered.push("MKT013");
     if (!hasCta) triggered.push("MKT014");
-    if (slopFound.length > 0) triggered.push("MKT015");
+    if (slopWords.length > 0) triggered.push("MKT015");
     if (proofCount < 2) triggered.push("MKT016");
-    if (!(llmsTxt && llmsFullTxt && routes.length >= 2)) triggered.push("MKT017");
+    if (!hasLlms && !hasSitemap) triggered.push("MKT017");
     if (!hasAnalytics) triggered.push("MKT018");
 
-    const pillarScores = { ...PILLARS_MAX };
+    const pillarScores = { ...PILLAR_MAX };
     const findings = [];
-    for (const [id, pillar, sev, pts, label, fix] of RULES) {
-      if (triggered.includes(id)) {
-        pillarScores[pillar] = Math.max(0, pillarScores[pillar] - pts);
-        findings.push({
-          rule_id: id,
-          pillar,
-          severity: sev,
-          points_lost: pts,
-          title: id === "MKT015" && slopFound.length ? `${label} (${slopFound.join(", ")})` : label,
-          remediation: fix,
-        });
-      }
+    for (const id of triggered) {
+      const [pillar, severity, title, remediation, points_lost] = RULES[id];
+      pillarScores[pillar] = Math.max(0, pillarScores[pillar] - points_lost);
+      findings.push({
+        rule_id: id,
+        pillar,
+        severity,
+        title: id === "MKT015" ? `${title} (${slopWords.join(", ")})` : title,
+        remediation,
+        points_lost,
+        location: targetUrl,
+      });
     }
-    findings.sort((a, b) => b.points_lost - a.points_lost);
 
-    const score = Math.max(0, Math.min(100, Object.values(pillarScores).reduce((acc, v) => acc + v, 0)));
-    const pillars = Object.entries(PILLARS_MAX).map(([name, max_score]) => ({
+    const score = Object.values(pillarScores).reduce((a, b) => a + b, 0);
+    const grade = score >= 95 ? "A+" : score >= 88 ? "A" : score >= 78 ? "B" : score >= 65 ? "C" : score >= 50 ? "D" : "F";
+    const pillars = Object.keys(PILLAR_MAX).map((name) => ({
       name,
       score: pillarScores[name],
-      max_score,
-      pct: Math.round((100 * pillarScores[name]) / max_score),
+      max_score: PILLAR_MAX[name],
+      pct: Math.round((100 * pillarScores[name]) / PILLAR_MAX[name]),
     }));
 
-    const brandName = (title.split(/[|—·-]/)[0] || parsed.hostname).trim();
-    const descFallback = metaDesc || visibleText.slice(0, 155) || `${brandName} official website.`;
+    // Performance Analysis (real measured HTML & timing signals)
+    const htmlBytes = new TextEncoder().encode(html).length;
+    const htmlKb = Math.round((htmlBytes / 1024) * 10) / 10;
+    const scriptsCount = (html.match(/<script\b/gi) || []).length;
+    const headM = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
+    let renderBlocking = 0;
+    if (headM) {
+      for (const st of headM[1].match(/<script\b[^>]*>/gi) || []) {
+        if (/\bsrc=["']/i.test(st) && !/\b(?:async|defer)\b|type=["'](?:module|application\/ld\+json)["']/i.test(st)) {
+          renderBlocking += 1;
+        }
+      }
+    }
+    const stylesheetsCount = (html.match(/<link\b[^>]*rel=["'][^"']*stylesheet[^"']*["']/gi) || []).length;
+    const latencyMs = rootRes.latencyMs || 0;
+    const hdrs = rootRes.headers || {};
+    const hasHeaders = Object.keys(hdrs).length > 0;
+    let perfScore = 100;
+    const perfFindings = [];
+    if (latencyMs > 1500) {
+      perfScore -= 22;
+      perfFindings.push({ id: "PERF001", severity: "critical", title: `High response latency (${latencyMs} ms)`, evidence: `Measured ${latencyMs} ms`, remediation: "Enable CDN edge caching and reduce origin TTFB." });
+    } else if (latencyMs > 600) {
+      perfScore -= 10;
+      perfFindings.push({ id: "PERF001", severity: "warning", title: `Elevated response latency (${latencyMs} ms)`, evidence: `Measured ${latencyMs} ms`, remediation: "Serve cacheable HTML from a global edge network." });
+    }
+    if (htmlBytes > 250000) {
+      perfScore -= 18;
+      perfFindings.push({ id: "PERF002", severity: "warning", title: `Heavy HTML payload (${htmlKb} KB)`, evidence: `${htmlBytes.toLocaleString()} bytes`, remediation: "Reduce inline JSON hydration payloads and lazy-load secondary views." });
+    }
+    if (renderBlocking > 0) {
+      perfScore -= Math.min(24, renderBlocking * 8);
+      perfFindings.push({ id: "PERF003", severity: renderBlocking > 2 ? "critical" : "warning", title: `${renderBlocking} render-blocking script(s) in <head>`, evidence: `${renderBlocking} synchronous <script src> tag(s)`, remediation: "Add defer or async to non-critical head scripts." });
+    }
+    if (scriptsCount > 20) {
+      perfScore -= 10;
+      perfFindings.push({ id: "PERF004", severity: "recommendation", title: `High script count (${scriptsCount})`, evidence: `${scriptsCount} <script> elements`, remediation: "Bundle and defer third-party scripts." });
+    }
+
+    // Security Diagnostics (real measured HTTPS, headers, mixed content)
+    const finalUrl = rootRes.finalUrl || targetUrl;
+    const isHttps = finalUrl.startsWith("https://");
+    const mixedContent = [];
+    if (isHttps) {
+      for (const m of html.matchAll(/(?:src|href)=["'](http:\/\/[^"']+)["']/gi)) {
+        const u = m[1];
+        if (!/^http:\/\/(?:www\.w3\.org|schema\.org|localhost|127\.0\.0\.1)/i.test(u) && !mixedContent.includes(u)) {
+          mixedContent.push(u);
+          if (mixedContent.length >= 8) break;
+        }
+      }
+    }
+    let secScore = 100;
+    const secFindings = [];
+    const headersPresent = [];
+    const headersMissing = [];
+    if (!isHttps) {
+      secScore -= 30;
+      secFindings.push({ id: "SEC001", severity: "critical", title: "HTTPS not enforced", evidence: finalUrl, remediation: "Serve traffic over HTTPS with 301 redirects from HTTP." });
+    }
+    if (mixedContent.length > 0) {
+      secScore -= 18;
+      secFindings.push({ id: "SEC008", severity: "critical", title: `Mixed-content HTTP links (${mixedContent.length})`, evidence: mixedContent.slice(0, 2).join(", "), remediation: "Upgrade insecure http:// subresource references to https://." });
+    }
+    const secHeaderChecks = [
+      ["strict-transport-security", "SEC002", "warning", "Missing HSTS header", "Add Strict-Transport-Security: max-age=31536000; includeSubDomains", 15],
+      ["content-security-policy", "SEC003", "warning", "Missing Content-Security-Policy header", "Add a CSP header restricting script-src and frame-ancestors.", 18],
+      ["x-content-type-options", "SEC004", "warning", "Missing X-Content-Type-Options", "Set X-Content-Type-Options: nosniff.", 12],
+      ["x-frame-options", "SEC005", "recommendation", "Missing X-Frame-Options", "Set X-Frame-Options: DENY or SAMEORIGIN.", 10],
+      ["referrer-policy", "SEC006", "recommendation", "Missing Referrer-Policy", "Set Referrer-Policy: strict-origin-when-cross-origin.", 8],
+      ["permissions-policy", "SEC007", "recommendation", "Missing Permissions-Policy", "Restrict camera, microphone, and geolocation via Permissions-Policy.", 7],
+    ];
+    if (hasHeaders) {
+      for (const [hk, rid, sev, title, fix, pts] of secHeaderChecks) {
+        if (hdrs[hk]) headersPresent.push(hk);
+        else {
+          headersMissing.push(hk);
+          secScore -= pts;
+          secFindings.push({ id: rid, severity: sev, title, evidence: `Header ${hk} absent`, remediation: fix });
+        }
+      }
+    }
+
+    const brandName = (titleText.split(/[|\-—·:]/)[0] || parsedUrl.hostname.replace(/^www\./, "")).trim();
+    const ssrExcerpt = stripTags(visibleHtml).slice(0, 900);
+    const geoPack = buildDeployPack(brandName, titleText || brandName, descText || `Official website at ${origin}`, origin, [...routeSet]);
 
     return {
-      source: extra.source || "browser-live-scan",
+      tool: "growthpilot",
+      version: VERSION,
+      generated_at: new Date().toISOString(),
       target: targetUrl,
+      final_url: finalUrl,
+      via: rootRes.via || "browser",
       score,
-      grade: gradeFor(score),
-      profile: {
-        name: brandName,
-        site_url: subpathBase,
-        title_text: title || brandName,
-        meta_desc_text: metaDesc,
-        description: descFallback,
-        framework: extra.framework || "Live Website",
-        avg_latency_ms: extra.latencyMs || 0,
-        routes,
-        schema_types_found: schemaTypes,
-      },
-      ai_bot_xray: {
-        allowed_bots: allowedBots,
-        has_llms_txt: Boolean(llmsTxt),
-        has_llms_full_txt: Boolean(llmsFullTxt),
-        has_robots_txt: Boolean(robotsTxt),
-        ssr_excerpt: visibleText.slice(0, 620),
-        schema_types: schemaTypes,
-      },
+      grade,
       pillars,
       findings,
-      geo_pack: buildGeoPackFromSignals(brandName, subpathBase, descFallback, routes),
+      seo: { titleText, descText, hasCanonical, hasH1, imagesCount: imgTags.length, imagesMissingAlt, hasSitemap },
+      geo: { hasLlms, hasLlmsFull, hasRobots, hasAiRules: robotsInfo.hasAiRules, allowedBots: robotsInfo.allowedBots, citabilityCount, ssrExcerpt },
+      schema: { hasJsonLd, schemaTypes, hasManifest },
+      performance_analysis: {
+        score: Math.max(0, perfScore),
+        latency_ms: latencyMs,
+        html_bytes: htmlBytes,
+        html_kb: htmlKb,
+        scripts_count: scriptsCount,
+        render_blocking_scripts: renderBlocking,
+        stylesheets_count: stylesheetsCount,
+        images_count: imgTags.length,
+        compression: hdrs["content-encoding"] || (hasHeaders ? "none_detected" : "browser_cors_restricted"),
+        cache_control: hdrs["cache-control"] || (hasHeaders ? "missing" : "browser_cors_restricted"),
+        findings: perfFindings,
+      },
+      security_diagnostics: {
+        score: Math.max(0, secScore),
+        measured_headers: hasHeaders,
+        is_https: isHttps,
+        headers_present: headersPresent,
+        headers_missing: headersMissing,
+        mixed_content_count: mixedContent.length,
+        mixed_content_urls: mixedContent,
+        findings: secFindings,
+      },
+      routes: [...routeSet],
+      geo_pack: geoPack,
+      cro_analysis: analyzeCroCopy(`${titleText}. ${descText}`, brandName),
     };
   }
 
-  async function scanInBrowser(targetUrl) {
-    const parsed = new URL(targetUrl);
-    const subpathBase = parsed.pathname.endsWith("/")
-      ? `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`
-      : parsed.origin;
-
-    setPipelineState("html", "active");
-    const htmlRes = await fetchTextBrowser(targetUrl);
-    let htmlText = htmlRes.ok ? htmlRes.text : "";
-    let latencyMs = htmlRes.latencyMs;
-    let scanSource = htmlRes.mode === "direct" ? "browser-direct" : "browser-live-scan";
-    let usedMetadataFallback = false;
-
-    if (!htmlText) {
-      const ml = await fetchMicrolinkFallback(targetUrl);
-      if (ml && ml.html) {
-        htmlText = ml.html;
-        latencyMs = ml.latencyMs;
-        scanSource = "microlink-metadata";
-        usedMetadataFallback = true;
-      } else {
-        throw new Error(
-          "Could not fetch this site from the browser due to strict CORS rules. Click Paste HTML above or Deep Crawl on GitHub Actions for a full scan."
-        );
-      }
-    }
-    setPipelineState("html", "done");
-
-    setPipelineState("geo", "active");
-    const probePaths = (file) =>
-      subpathBase !== parsed.origin ? [`${subpathBase}/${file}`, `${parsed.origin}/${file}`] : [`${parsed.origin}/${file}`];
-
-    async function probeFirst(file) {
-      for (const candidate of probePaths(file)) {
-        const res = await fetchTextBrowser(candidate, {
-          skipRelays: usedMetadataFallback || htmlRes.mode === "direct",
-          directTimeoutMs: 4500,
-          relayTimeoutMs: 4500,
-        });
-        if (res.ok && res.text && !/<!doctype html|<html/i.test(res.text.slice(0, 220))) {
-          return res.text;
-        }
-      }
-      return "";
-    }
-
-    const [robotsTxt, llmsTxt, llmsFullTxt, sitemapXml] = await Promise.all([
-      probeFirst("robots.txt"),
-      probeFirst("llms.txt"),
-      probeFirst("llms-full.txt"),
-      probeFirst("sitemap.xml"),
-    ]);
-    setPipelineState("geo", "done");
-
-    setPipelineState("schema", "active");
-    setPipelineState("schema", "done");
-    setPipelineState("score", "active");
-    const result = scoreHtmlContent(htmlText, targetUrl, {
-      robotsTxt,
-      llmsTxt,
-      llmsFullTxt,
-      sitemapXml,
-      latencyMs,
-      source: scanSource,
-    });
-    setPipelineState("score", "done");
-    return result;
-  }
-
-  function buildDemoAuditData() {
-    const sampleUrl = "https://pulseforge.dev";
-    const desc = "Real-time AI API observability and latency tracing for production LLM teams.";
-    const findings = [
-      { rule_id: "MKT010", pillar: "Structured Data", severity: "high", points_lost: 11, title: "Missing Schema.org JSON-LD (application/ld+json)", remediation: "Embed Organization, WebSite, SoftwareApplication, and FAQPage JSON-LD." },
-      { rule_id: "MKT012", pillar: "Social & Viral Graph", severity: "high", points_lost: 10, title: "Missing OpenGraph metadata (og:title, og:description, og:image)", remediation: "Add og:title, og:description, and a 1200x630 og:image card." },
-      { rule_id: "MKT017", pillar: "Launch & Growth", severity: "medium", points_lost: 10, title: "Missing structured launch and programmatic SEO footprint", remediation: "Deploy llms.txt + llms-full.txt across multi-page canonical routes." },
-      { rule_id: "MKT006", pillar: "GEO & AI Search", severity: "high", points_lost: 8, title: "Missing /llms.txt AI search index", remediation: "Publish /llms.txt so ChatGPT Search, Perplexity, and Claude cite canonical pages." },
-      { rule_id: "MKT002", pillar: "Technical SEO", severity: "high", points_lost: 6, title: "Missing or weak meta description (50-165 chars)", remediation: "Write a 110-155 character meta description stating a concrete outcome." },
-      { rule_id: "MKT008", pillar: "GEO & AI Search", severity: "medium", points_lost: 5, title: "Missing robots.txt or explicit AI bot allow directives", remediation: "Allow OAI-SearchBot, GPTBot, ClaudeBot, and PerplexityBot in /robots.txt." },
-      { rule_id: "MKT013", pillar: "Social & Viral Graph", severity: "medium", points_lost: 5, title: "Missing X / Twitter summary card metadata", remediation: "Add twitter:card=summary_large_image with title and image." },
-      { rule_id: "MKT018", pillar: "Launch & Growth", severity: "low", points_lost: 5, title: "No analytics or conversion attribution hook detected", remediation: "Add Plausible, PostHog, Umami, or gtag." },
-      { rule_id: "MKT015", pillar: "CRO & Copy Clarity", severity: "medium", points_lost: 4, title: "AI-slop buzzwords detected (seamlessly, unleash)", remediation: "Replace vague buzzwords with concrete speed, latency, or ROI numbers." },
-    ];
-    const pillars = [
-      { name: "Technical SEO", score: 14, max_score: 20, pct: 70 },
-      { name: "GEO & AI Search", score: 7, max_score: 20, pct: 35 },
-      { name: "Structured Data", score: 4, max_score: 15, pct: 27 },
-      { name: "Social & Viral Graph", score: 0, max_score: 15, pct: 0 },
-      { name: "CRO & Copy Clarity", score: 11, max_score: 15, pct: 73 },
-      { name: "Launch & Growth", score: 0, max_score: 15, pct: 0 },
-    ];
+  function buildDeployPack(name, tagline, desc, origin, routes) {
+    const today = new Date().toISOString().slice(0, 10);
+    const routeLinks = routes.slice(0, 10).map((r) => `- [${r === "/" ? "Home" : r}](${origin}${r}): Official ${name} route`).join("\n");
+    const llms = `# ${name}\n\n> ${desc}\n\n## Core Routes\n${routeLinks}\n\n## Full AI Context\n- [Complete Context Corpus](${origin}/llms-full.txt)\n`;
+    const llmsFull = `# ${name} - Complete AI Retrieval Corpus\n\n> ${desc}\n\n## Canonical Identity\n- Product: ${name}\n- Tagline: ${tagline}\n- URL: ${origin}\n\n## Routes\n${routeLinks}\n`;
+    const robots = `User-agent: *\nAllow: /\n\n${AI_BOTS.map((b) => `User-agent: ${b}\nAllow: /\n`).join("\n")}\nSitemap: ${origin}/sitemap.xml\n`;
+    const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${routes
+      .slice(0, 15)
+      .map((r) => `  <url>\n    <loc>${origin}${r}</loc>\n    <lastmod>${today}</lastmod>\n    <priority>${r === "/" ? "1.0" : "0.8"}</priority>\n  </url>`)
+      .join("\n")}\n</urlset>\n`;
+    const schemaObj = {
+      "@context": "https://schema.org",
+      "@graph": [
+        { "@type": "Organization", name, url: origin, description: desc },
+        { "@type": "WebSite", name, url: origin, description: desc },
+        { "@type": "SoftwareApplication", name, url: origin, description: desc, applicationCategory: "DeveloperApplication" },
+      ],
+    };
+    const schemaJson = JSON.stringify(schemaObj, null, 2);
+    const manifest = JSON.stringify({ name, short_name: name.slice(0, 18), start_url: "/", display: "standalone", background_color: "#080c0b", theme_color: "#10b981" }, null, 2);
+    const headTags = `<title>${escHtml(tagline.slice(0, 60))}</title>\n<meta name="description" content="${escHtml(desc.slice(0, 155))}">\n<link rel="canonical" href="${escHtml(origin)}/">\n<link rel="manifest" href="/manifest.webmanifest">\n<meta property="og:title" content="${escHtml(tagline.slice(0, 60))}">\n<meta property="og:description" content="${escHtml(desc.slice(0, 155))}">\n<meta property="og:image" content="${escHtml(origin)}/og-image.svg">\n<meta name="twitter:card" content="summary_large_image">\n`;
     return {
-      source: "interactive-demo",
-      target: sampleUrl,
-      score: 36,
-      grade: "F",
-      profile: {
-        name: "PulseForge (Interactive Demo)",
-        site_url: sampleUrl,
-        title_text: "PulseForge | AI API Observability",
-        meta_desc_text: "",
-        description: desc,
-        framework: "Next.js App Router",
-        avg_latency_ms: 142,
-        routes: ["/", "/docs", "/pricing", "/changelog"],
-        schema_types_found: [],
-      },
-      ai_bot_xray: {
-        allowed_bots: [],
-        has_llms_txt: false,
-        has_llms_full_txt: false,
-        has_robots_txt: false,
-        ssr_excerpt: "PulseForge seamlessly helps teams unleash next-gen AI API observability across models.",
-        schema_types: [],
-      },
-      pillars,
-      findings,
-      geo_pack: buildGeoPackFromSignals("PulseForge", sampleUrl, desc, ["/", "/docs", "/pricing", "/changelog"]),
+      "llms.txt": llms,
+      "llms-full.txt": llmsFull,
+      "robots.txt": robots,
+      "sitemap.xml": sitemap,
+      "SEO_SCHEMA.jsonld": schemaJson,
+      "HEAD_TAGS.html": headTags,
+      "manifest.webmanifest": manifest,
     };
   }
 
-  function buildRadarSvg(pillars) {
-    const cx = 120;
-    const cy = 104;
-    const maxR = 68;
-    const n = pillars.length || 6;
-    const labels = ["SEO", "GEO / AI", "Schema", "Social", "CRO", "Launch"];
-    const rings = [0.33, 0.66, 1].map((f) => {
-      const pts = Array.from({ length: n }, (_, i) => {
-        const a = (2 * Math.PI * i) / n - Math.PI / 2;
-        return `${(cx + maxR * f * Math.cos(a)).toFixed(1)},${(cy + maxR * f * Math.sin(a)).toFixed(1)}`;
-      }).join(" ");
-      return `<polygon points="${pts}" fill="none" stroke="var(--rule)" stroke-width="1"/>`;
-    }).join("");
-
-    const axes = pillars.map((_, i) => {
-      const a = (2 * Math.PI * i) / n - Math.PI / 2;
-      return `<line x1="${cx}" y1="${cy}" x2="${(cx + maxR * Math.cos(a)).toFixed(1)}" y2="${(cy + maxR * Math.sin(a)).toFixed(1)}" stroke="var(--rule)" stroke-width="1"/>`;
-    }).join("");
-
-    const dataPts = [];
-    const dots = [];
-    const texts = [];
-    pillars.forEach((p, i) => {
-      const a = (2 * Math.PI * i) / n - Math.PI / 2;
-      const ratio = Math.max(0.08, Math.min(1, (p.pct || 0) / 100));
-      const x = cx + maxR * ratio * Math.cos(a);
-      const y = cy + maxR * ratio * Math.sin(a);
-      dataPts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
-      dots.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="var(--accent-rail)"/>`);
-      const lx = cx + (maxR + 18) * Math.cos(a);
-      const ly = cy + (maxR + 14) * Math.sin(a);
-      const anchor = Math.cos(a) > 0.25 ? "start" : Math.cos(a) < -0.25 ? "end" : "middle";
-      texts.push(`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" dominant-baseline="middle" fill="var(--text-55)" font-size="10.5" font-weight="600">${labels[i] || p.name}</text>`);
-    });
-
-    return `<svg viewBox="0 0 240 208" width="230" height="198" role="img" aria-label="Six pillar radar">${rings}${axes}<polygon points="${dataPts.join(" ")}" fill="var(--accent-light)" stroke="var(--accent-rail)" stroke-width="2"/>${dots.join("")}${texts.join("")}</svg>`;
+  function renderCsvFromAudit(audit) {
+    const rows = [["category", "rule_id", "pillar", "severity", "title", "remediation", "location", "points_lost"]];
+    const escCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    for (const f of audit.findings || []) {
+      rows.push(["core_growth", f.rule_id, f.pillar, f.severity, f.title, f.remediation, f.location, f.points_lost]);
+    }
+    for (const pf of (audit.performance_analysis && audit.performance_analysis.findings) || []) {
+      rows.push(["performance", pf.id, "Performance Analysis", pf.severity, pf.title, pf.remediation, audit.target, 0]);
+    }
+    for (const sf of (audit.security_diagnostics && audit.security_diagnostics.findings) || []) {
+      rows.push(["security", sf.id, "Security Diagnostics", sf.severity, sf.title, sf.remediation, audit.target, 0]);
+    }
+    return rows.map((r) => r.map(escCsv).join(",")).join("\n") + "\n";
   }
 
-  function renderResults(container, data) {
-    const score = Number(data.score || 0);
-    const grade = data.grade || gradeFor(score);
-    const circ = 289.03;
-    const offset = (circ * (1 - score / 100)).toFixed(2);
-    const tone = score >= 80 ? "var(--accent-rail)" : score >= 55 ? "var(--warn-ink)" : "var(--bad-ink)";
-    const prof = data.profile || {};
-    const xray = data.ai_bot_xray || {};
-    const findings = data.findings || [];
-    const pillars = data.pillars || [];
-    const geoPack = data.geo_pack || {};
-    const packKeys = Object.keys(geoPack).filter((k) => ["llms.txt", "robots.txt", "SEO_SCHEMA.jsonld", "HEAD_TAGS.html", "sitemap.xml"].includes(k));
-    const firstKey = packKeys[0] || "llms.txt";
+  function triggerDownload(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
-    const sourceBadge =
-      data.source === "interactive-demo"
-        ? "Interactive Sample (Check fixes below)"
-        : data.source === "pasted-html"
-        ? "Instant HTML Audit (Zero Network)"
-        : data.source === "microlink-metadata"
-        ? "Live Metadata Scan (Strict CORS)"
-        : data.source === "browser-direct"
-        ? "Live Direct Scan"
-        : data.source === "browser-live-scan"
-        ? "Live Browser Scan"
-        : "Live Local Python API";
+  function loadSavedReports() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const list = JSON.parse(raw || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
 
-    const pillarHtml = pillars
-      .map(
-        (p) => `
-      <div class="ls-pillar">
-        <div class="ls-pillar-head">
-          <span>${esc(p.name)}</span>
-          <span class="mono-num">${p.score}/${p.max_score}</span>
-        </div>
-        <div class="ls-track"><div class="ls-fill" style="width:${Math.max(4, p.pct)}%"></div></div>
-      </div>`
-      )
+  function saveReportLocally(audit) {
+    try {
+      const list = loadSavedReports().filter((item) => item.target !== audit.target);
+      list.unshift({
+        id: `${Date.now()}`,
+        target: audit.target,
+        score: audit.score,
+        grade: audit.grade,
+        perfScore: audit.performance_analysis ? audit.performance_analysis.score : 0,
+        secScore: audit.security_diagnostics ? audit.security_diagnostics.score : 0,
+        findingsCount: (audit.findings || []).length,
+        generated_at: audit.generated_at,
+        audit,
+      });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 12)));
+    } catch (storageErr) {
+      console.warn("Unable to save report in localStorage:", storageErr);
+    }
+  }
+
+  function renderAuditToWorkspace(audit) {
+    currentAudit = audit;
+    simulatedFixes.clear();
+
+    // Update Overview KPIs & Gauge
+    const gaugeNum = document.getElementById("ov-score-num");
+    const gaugeGrade = document.getElementById("ov-score-grade");
+    const gaugeFg = document.getElementById("ov-gauge-fg");
+    if (gaugeNum) gaugeNum.textContent = String(audit.score);
+    if (gaugeGrade) gaugeGrade.textContent = `GRADE ${audit.grade}`;
+    if (gaugeFg) {
+      const circ = 2 * Math.PI * 48;
+      gaugeFg.style.strokeDasharray = String(circ);
+      gaugeFg.style.strokeDashoffset = String(circ * (1 - audit.score / 100));
+    }
+
+    const setText = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+    setText("ov-target-label", `${audit.target} (${audit.via})`);
+    setText("kpi-growth", `${audit.score}/100`);
+    setText("kpi-perf", `${audit.performance_analysis.score}/100`);
+    setText("kpi-sec", `${audit.security_diagnostics.score}/100`);
+    setText("kpi-findings", String(audit.findings.length));
+
+    // Pillar bars
+    const pillarWrap = document.getElementById("ov-pillars");
+    if (pillarWrap) {
+      pillarWrap.innerHTML = audit.pillars
+        .map(
+          (p) => `<div class="pillar-row">
+            <div class="pillar-meta"><span>${escHtml(p.name)}</span><span class="mono">${p.score}/${p.max_score} (${p.pct}%)</span></div>
+            <div class="pillar-track"><div class="pillar-fill" style="width:${p.pct}%"></div></div>
+          </div>`
+        )
+        .join("");
+    }
+
+    // Scanner findings + What-If simulator
+    renderFindingsList();
+
+    // Deep Crawl module
+    const routesBody = document.getElementById("crawl-routes-body");
+    if (routesBody) {
+      routesBody.innerHTML = (audit.routes || ["/"])
+        .map((r) => `<tr><td class="mono">${escHtml(r)}</td><td><span class="badge badge-pass">Discovered</span></td><td class="mono">${escHtml(new URL(r, audit.target).toString())}</td></tr>`)
+        .join("");
+    }
+    const cliCmd = document.getElementById("crawl-cli-cmd");
+    if (cliCmd) {
+      cliCmd.textContent = `python3 skills/growthpilot/scripts/growthpilot.py "${audit.target}" --max-pages 25 --csv growth-findings.csv --sarif growthpilot.sarif`;
+    }
+    const ghIssueBtn = document.getElementById("crawl-gh-btn");
+    if (ghIssueBtn) {
+      const title = encodeURIComponent(`[Audit] ${audit.target}`);
+      const body = encodeURIComponent(`Target URL: ${audit.target}\nRequested via GrowthPilot Dragon Intelligence Platform.`);
+      ghIssueBtn.href = `https://github.com/codesphere-u/growthpilot/issues/new?labels=live-audit&title=${title}&body=${body}`;
+    }
+
+    // SEO Intelligence
+    const seo = audit.seo || {};
+    setText("seo-serp-url", audit.final_url || audit.target);
+    setText("seo-serp-title", seo.titleText || "Missing <title> tag");
+    setText("seo-serp-desc", seo.descText || "Missing meta description (recommended 110-155 characters).");
+    setText("seo-title-len", `${(seo.titleText || "").length} chars (target 35-60)`);
+    setText("seo-desc-len", `${(seo.descText || "").length} chars (target 110-155)`);
+    setText("seo-canonical-val", seo.hasCanonical ? "Present" : "Missing");
+    setText("seo-alt-val", `${seo.imagesMissingAlt || 0} missing / ${seo.imagesCount || 0} images`);
+
+    // GEO Intelligence
+    const geo = audit.geo || {};
+    setText("geo-llms-status", geo.hasLlms ? "Detected" : "Missing");
+    setText("geo-llms-full-status", geo.hasLlmsFull ? "Detected" : "Missing");
+    setText("geo-citability-val", `${geo.citabilityCount || 0} structured signals`);
+    const geoPreview = document.getElementById("geo-llms-preview");
+    if (geoPreview && audit.geo_pack) geoPreview.textContent = audit.geo_pack["llms.txt"];
+
+    // AI Search Readiness
+    const botGrid = document.getElementById("ai-bot-matrix");
+    if (botGrid) {
+      const allowed = new Set(geo.allowedBots || []);
+      botGrid.innerHTML = AI_BOTS.map((bot) => {
+        const ok = allowed.has(bot);
+        return `<div class="bot-card">
+          <div class="bot-name">${escHtml(bot)}</div>
+          <div><span class="badge ${ok ? "badge-pass" : "badge-critical"}">${ok ? "Allowed" : "Blocked"}</span></div>
+        </div>`;
+      }).join("");
+    }
+    const ssrBox = document.getElementById("ai-ssr-excerpt");
+    if (ssrBox) ssrBox.textContent = geo.ssrExcerpt || "No visible SSR text extracted.";
+
+    // Schema Intelligence
+    const schemaTags = document.getElementById("schema-detected-list");
+    if (schemaTags) {
+      const types = (audit.schema && audit.schema.schemaTypes) || [];
+      schemaTags.innerHTML = types.length
+        ? types.map((t) => `<span class="badge badge-pass">${escHtml(t)}</span>`).join(" ")
+        : `<span class="badge badge-warning">No JSON-LD entities detected</span>`;
+    }
+    const schemaCode = document.getElementById("schema-json-preview");
+    if (schemaCode && audit.geo_pack) schemaCode.textContent = audit.geo_pack["SEO_SCHEMA.jsonld"];
+
+    // Performance Analysis
+    const perf = audit.performance_analysis;
+    setText("perf-score-val", `${perf.score}/100`);
+    setText("perf-latency-val", `${perf.latency_ms} ms`);
+    setText("perf-html-val", `${perf.html_kb} KB`);
+    setText("perf-blocking-val", `${perf.render_blocking_scripts} blocking / ${perf.scripts_count} scripts`);
+    const perfList = document.getElementById("perf-findings-list");
+    if (perfList) {
+      perfList.innerHTML = perf.findings.length
+        ? perf.findings
+            .map(
+              (pf) => `<div class="finding-card">
+                <div class="finding-top">
+                  <span class="finding-title">${escHtml(pf.id)}: ${escHtml(pf.title)}</span>
+                  <span class="badge badge-${escHtml(pf.severity)}">${escHtml(pf.severity)}</span>
+                </div>
+                <div class="finding-fix">Evidence: ${escHtml(pf.evidence)} | Fix: ${escHtml(pf.remediation)}</div>
+              </div>`
+            )
+            .join("")
+        : `<div class="finding-card"><div class="finding-title">No critical performance regressions detected on the root document.</div></div>`;
+    }
+
+    // Security Diagnostics
+    const sec = audit.security_diagnostics;
+    setText("sec-score-val", `${sec.score}/100`);
+    setText("sec-https-val", sec.is_https ? "HTTPS Active" : "HTTP Insecure");
+    setText("sec-mixed-val", `${sec.mixed_content_count} mixed-content URLs`);
+    setText("sec-hdr-mode", sec.measured_headers ? `${sec.headers_present.length} present / ${sec.headers_missing.length} missing` : "Header check requires Edge Worker or CLI");
+    const secList = document.getElementById("sec-findings-list");
+    if (secList) {
+      secList.innerHTML = sec.findings.length
+        ? sec.findings
+            .map(
+              (sf) => `<div class="finding-card">
+                <div class="finding-top">
+                  <span class="finding-title">${escHtml(sf.id)}: ${escHtml(sf.title)}</span>
+                  <span class="badge badge-${escHtml(sf.severity)}">${escHtml(sf.severity)}</span>
+                </div>
+                <div class="finding-fix">Evidence: ${escHtml(sf.evidence)} | Fix: ${escHtml(sf.remediation)}</div>
+              </div>`
+            )
+            .join("")
+        : `<div class="finding-card"><div class="finding-title">No security hygiene issues flagged for the measured signals.</div></div>`;
+    }
+
+    // Developer Tools Deploy Pack
+    renderDeployPackCode();
+
+    // Update saved reports table
+    renderSavedReportsTable();
+  }
+
+  function renderFindingsList() {
+    const container = document.getElementById("scanner-findings-list");
+    const simBanner = document.getElementById("whatif-score-val");
+    if (!container || !currentAudit) return;
+
+    const all = currentAudit.findings || [];
+    let gained = 0;
+    for (const f of all) {
+      if (simulatedFixes.has(f.rule_id)) gained += f.points_lost || 0;
+    }
+    if (simBanner) {
+      const projected = Math.min(100, currentAudit.score + gained);
+      simBanner.textContent = gained > 0 ? `${currentAudit.score} -> ${projected}/100 (+${gained} pts simulated)` : `${currentAudit.score}/100 (toggle findings below to simulate fixes)`;
+    }
+
+    const filtered = currentSeverityFilter === "all" ? all : all.filter((f) => f.severity === currentSeverityFilter);
+    if (!filtered.length) {
+      container.innerHTML = `<div class="finding-card"><div class="finding-title">Zero findings match this filter.</div></div>`;
+      return;
+    }
+
+    container.innerHTML = filtered
+      .map((f) => {
+        const checked = simulatedFixes.has(f.rule_id) ? "checked" : "";
+        return `<div class="finding-card">
+          <div class="finding-top">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" class="sim-fix-cb" data-rule="${escHtml(f.rule_id)}" ${checked}>
+              <span class="finding-title"><span class="mono">${escHtml(f.rule_id)}</span> ${escHtml(f.title)}</span>
+            </label>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <span class="badge badge-${escHtml(f.severity)}">${escHtml(f.severity)}</span>
+              <span class="badge">+${f.points_lost} pts</span>
+            </div>
+          </div>
+          <div class="finding-fix">${escHtml(f.pillar)} | Fix: ${escHtml(f.remediation)}</div>
+        </div>`;
+      })
       .join("");
 
-    const findingsHtml = findings.length
-      ? findings
-          .map(
-            (f) => `
-        <label class="ls-finding" data-pts="${f.points_lost}">
-          <input type="checkbox" class="ls-sim-cb" data-pts="${f.points_lost}" />
-          <div class="ls-finding-body">
-            <div class="ls-finding-top">
-              <span class="ls-sev ls-sev-${esc(f.severity)}">${esc(f.severity)}</span>
-              <span class="mono-num">${esc(f.rule_id)}</span>
-              <span class="ls-pts mono-num">+${f.points_lost} pts</span>
-            </div>
-            <strong>${esc(f.title)}</strong>
-            <p>${esc(f.remediation)}</p>
-          </div>
-        </label>`
-          )
-          .join("")
-      : `<div class="ls-pass">All 18 SEO, GEO, Schema, Social, CRO, and Launch checks passed cleanly.</div>`;
-
-    const allowedSet = new Set(xray.allowed_bots || []);
-    const botsHtml = AI_BOTS.map((bot) => {
-      const ok = allowedSet.has(bot);
-      return `<span class="ls-bot-pill ${ok ? "allowed" : "missing"}">${esc(bot)}: ${ok ? "Allowed" : "Missing"}</span>`;
-    }).join("");
-
-    const schemaHtml = (xray.schema_types || prof.schema_types_found || []).length
-      ? (xray.schema_types || prof.schema_types_found).map((t) => `<span class="ls-schema-pill">${esc(t)}</span>`).join("")
-      : `<span class="muted-sm">No JSON-LD @type entities detected in SSR HTML.</span>`;
-
-    const fileButtons = packKeys
-      .map(
-        (key, idx) =>
-          `<button type="button" class="chip-btn${idx === 0 ? " active" : ""}" data-ls-file="${esc(key)}">${esc(key)}</button>`
-      )
-      .join("");
-
-    container.innerHTML = `
-      <div class="ls-result-shell">
-        <div class="ls-overview-grid">
-          <div class="ls-score-block">
-            <div class="ls-gauge-box">
-              <svg viewBox="0 0 108 108" width="108" height="108" role="img" aria-label="Score ${score} out of 100">
-                <circle cx="54" cy="54" r="46" fill="none" stroke="var(--rule)" stroke-width="9" />
-                <circle id="ls-gauge-arc" cx="54" cy="54" r="46" fill="none" stroke="${tone}" stroke-width="9"
-                  stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${offset}" transform="rotate(-90 54 54)" />
-              </svg>
-              <div class="ls-gauge-val">
-                <strong id="ls-score-num" class="mono-num">${score}</strong>
-                <span id="ls-score-grade">Grade ${esc(grade)}</span>
-              </div>
-            </div>
-            <div class="ls-meta">
-              <div class="ls-source-row">
-                <span class="tag-soft">${esc(sourceBadge)}</span>
-                <span class="mono-num muted-sm">${prof.avg_latency_ms || 0} ms</span>
-              </div>
-              <h3>${esc(prof.name || data.target)}</h3>
-              <p class="ls-desc">${esc((prof.description || "").slice(0, 150))}</p>
-              <div class="ls-actions-inline">
-                <a class="action-mini" href="${esc(ghDeepAuditUrl(data.target))}" target="_blank" rel="noopener noreferrer">Run Full Python Crawl on GitHub Actions</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="ls-radar-block">
-            ${buildRadarSvg(pillars)}
-          </div>
-
-          <div class="ls-pillars-block">
-            <div class="ls-card-head">
-              <strong>6-Pillar Breakdown</strong>
-              <span class="mono-num muted-sm">${findings.length} open</span>
-            </div>
-            ${pillarHtml}
-          </div>
-        </div>
-
-        <div class="ls-tabs" role="tablist">
-          <button type="button" class="ls-tab active" role="tab" aria-selected="true" data-ls-tab="fixes">Fix Simulator (${findings.length})</button>
-          <button type="button" class="ls-tab" role="tab" aria-selected="false" data-ls-tab="xray">AI Bot X-Ray &amp; SERP</button>
-          <button type="button" class="ls-tab" role="tab" aria-selected="false" data-ls-tab="pack">Generated Deploy Pack</button>
-        </div>
-
-        <div class="ls-pane active" data-ls-pane="fixes">
-          ${findings.length ? `<div class="ls-sim-bar">
-            <span>Check off fixes below to simulate your score jump before editing code:</span>
-            <div class="ls-sim-actions">
-              <button type="button" class="action-mini" id="ls-sim-all">Select All</button>
-              <strong id="ls-sim-readout" class="mono-num">Projected: ${score}/100 (Grade ${esc(grade)})</strong>
-            </div>
-          </div>` : ""}
-          <div class="ls-findings-list">${findingsHtml}</div>
-        </div>
-
-        <div class="ls-pane" data-ls-pane="xray">
-          <div class="ls-xray-grid">
-            <div class="ls-xray-section">
-              <h4>Google Search Preview</h4>
-              <div class="ls-serp-url">${esc(String(prof.site_url || data.target).replace(/^https?:\/\//, ""))}</div>
-              <div class="ls-serp-title">${esc(prof.title_text || prof.name || data.target)}</div>
-              <p class="ls-serp-desc">${esc((prof.meta_desc_text || prof.description || "").slice(0, 160))}</p>
-              <h4 style="margin-top:1rem;">Detected Schema.org Entities</h4>
-              <div class="ls-bot-row">${schemaHtml}</div>
-            </div>
-            <div class="ls-xray-section">
-              <h4>AI Crawler Access (/robots.txt)</h4>
-              <div class="ls-bot-row">${botsHtml}</div>
-              <h4 style="margin-top:1rem;">SSR Text Seen Without JavaScript</h4>
-              <div class="ls-ssr-excerpt">${esc(xray.ssr_excerpt || prof.description || "No text excerpt captured.")}</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="ls-pane" data-ls-pane="pack">
-          <div class="code-toolbar">
-            <div class="ls-bot-row">${fileButtons}</div>
-            <div class="gen-actions">
-              <button type="button" class="action-mini" id="ls-copy-file">Copy File</button>
-              <button type="button" class="action-mini" id="ls-dl-file">Download</button>
-            </div>
-          </div>
-          <pre class="code-block" id="ls-pack-code">${esc(geoPack[firstKey] || "")}</pre>
-        </div>
-      </div>
-    `;
-
-    // Tabs
-    container.querySelectorAll("[data-ls-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const target = btn.getAttribute("data-ls-tab");
-        container.querySelectorAll("[data-ls-tab]").forEach((b) => {
-          const active = b === btn;
-          b.classList.toggle("active", active);
-          b.setAttribute("aria-selected", String(active));
-        });
-        container.querySelectorAll("[data-ls-pane]").forEach((p) => {
-          p.classList.toggle("active", p.getAttribute("data-ls-pane") === target);
-        });
+    container.querySelectorAll(".sim-fix-cb").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const ruleId = cb.getAttribute("data-rule");
+        if (cb.checked) simulatedFixes.add(ruleId);
+        else simulatedFixes.delete(ruleId);
+        renderFindingsList();
       });
     });
+  }
 
-    // What-If Simulator
-    const updateSim = () => {
-      let bonus = 0;
-      container.querySelectorAll(".ls-sim-cb").forEach((cb) => {
-        const row = cb.closest(".ls-finding");
-        if (cb.checked) {
-          bonus += Number(cb.getAttribute("data-pts") || 0);
-          if (row) row.classList.add("simulated");
-        } else if (row) {
-          row.classList.remove("simulated");
+  function renderDeployPackCode() {
+    const codeEl = document.getElementById("dev-pack-code");
+    if (!codeEl || !currentAudit || !currentAudit.geo_pack) return;
+    codeEl.textContent = currentAudit.geo_pack[activePackFile] || "";
+  }
+
+  function renderSavedReportsTable() {
+    const tbody = document.getElementById("reports-history-body");
+    if (!tbody) return;
+    const list = loadSavedReports();
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="6">No locally saved reports yet. Run a scan to store results in browser localStorage.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = list
+      .map(
+        (item, idx) => `<tr>
+          <td class="mono">${escHtml(item.target)}</td>
+          <td><span class="badge badge-pass">${item.score}/100 (${escHtml(item.grade)})</span></td>
+          <td class="mono">${item.perfScore}/100</td>
+          <td class="mono">${item.secScore}/100</td>
+          <td class="mono">${escHtml(item.generated_at.slice(0, 19).replace("T", " "))}</td>
+          <td>
+            <button type="button" class="btn btn-ghost btn-sm rep-load-btn" data-idx="${idx}">Load</button>
+            <button type="button" class="btn btn-ghost btn-sm rep-del-btn" data-idx="${idx}">Delete</button>
+          </td>
+        </tr>`
+      )
+      .join("");
+
+    tbody.querySelectorAll(".rep-load-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const i = Number(btn.getAttribute("data-idx"));
+        const saved = loadSavedReports()[i];
+        if (saved && saved.audit) {
+          renderAuditToWorkspace(saved.audit);
+          setStatus(`Loaded saved local report for ${saved.target}`, false);
         }
       });
-      const proj = Math.min(100, score + bonus);
-      const projGrade = gradeFor(proj);
-      const readout = container.querySelector("#ls-sim-readout");
-      if (readout) readout.textContent = `Projected: ${proj}/100 (Grade ${projGrade})`;
-      const arc = container.querySelector("#ls-gauge-arc");
-      if (arc) {
-        arc.style.strokeDashoffset = (circ * (1 - proj / 100)).toFixed(2);
-        arc.style.stroke = proj >= 80 ? "var(--accent-rail)" : proj >= 55 ? "var(--warn-ink)" : "var(--bad-ink)";
+    });
+
+    tbody.querySelectorAll(".rep-del-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const i = Number(btn.getAttribute("data-idx"));
+        const next = loadSavedReports().filter((_, idx) => idx !== i);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        renderSavedReportsTable();
+      });
+    });
+  }
+
+  async function runScan(rawTarget) {
+    setPipelineStage(0);
+    setStatus("Validating target and initializing scan pipeline...", false);
+
+    if (currentMode === "html") {
+      const pasted = (document.getElementById("paste-html-input") || {}).value || "";
+      if (pasted.trim().length < 20) {
+        setStatus("Paste valid HTML source (at least 20 characters) to run an instant offline audit.", true);
+        return;
       }
-      const numEl = container.querySelector("#ls-score-num");
-      const gradeEl = container.querySelector("#ls-score-grade");
-      if (numEl) numEl.textContent = String(proj);
-      if (gradeEl) gradeEl.textContent = `Grade ${projGrade}`;
-    };
-
-    container.querySelectorAll(".ls-sim-cb").forEach((cb) => cb.addEventListener("change", updateSim));
-    const simAllBtn = container.querySelector("#ls-sim-all");
-    if (simAllBtn) {
-      simAllBtn.addEventListener("click", () => {
-        const cbs = Array.from(container.querySelectorAll(".ls-sim-cb"));
-        const allChecked = cbs.every((c) => c.checked);
-        cbs.forEach((c) => {
-          c.checked = !allChecked;
-        });
-        simAllBtn.textContent = allChecked ? "Select All" : "Reset";
-        updateSim();
-      });
-    }
-
-    // Deploy pack viewer
-    let activeFile = firstKey;
-    const codeEl = container.querySelector("#ls-pack-code");
-    container.querySelectorAll("[data-ls-file]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        activeFile = btn.getAttribute("data-ls-file") || firstKey;
-        container.querySelectorAll("[data-ls-file]").forEach((b) => b.classList.toggle("active", b === btn));
-        if (codeEl) codeEl.textContent = geoPack[activeFile] || "";
-      });
-    });
-
-    const copyBtn = container.querySelector("#ls-copy-file");
-    if (copyBtn) copyBtn.addEventListener("click", () => copyText(geoPack[activeFile] || "", `Copied ${activeFile}`));
-    const dlBtn = container.querySelector("#ls-dl-file");
-    if (dlBtn) dlBtn.addEventListener("click", () => downloadFile(activeFile, geoPack[activeFile] || ""));
-  }
-
-  function initWorkbenchModes() {
-    const modeBtns = document.querySelectorAll("[data-wb-mode]");
-    const panels = document.querySelectorAll("[data-wb-panel]");
-    modeBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const target = btn.getAttribute("data-wb-mode");
-        modeBtns.forEach((b) => {
-          const on = b === btn;
-          b.classList.toggle("active", on);
-          b.setAttribute("aria-selected", String(on));
-        });
-        panels.forEach((p) => {
-          const on = p.getAttribute("data-wb-panel") === target;
-          p.classList.toggle("active", on);
-          p.hidden = !on;
-        });
-      });
-    });
-  }
-
-  function initCopyGrader() {
-    const input = document.getElementById("hp-copy-input");
-    const overallEl = document.getElementById("hp-copy-overall");
-    const verdictEl = document.getElementById("hp-copy-verdict");
-    const metersEl = document.getElementById("hp-copy-meters");
-    const pillsEl = document.getElementById("hp-slop-pills");
-    const rewriteEl = document.getElementById("hp-copy-rewrite-text");
-    const copyBtn = document.getElementById("hp-copy-rewrite-btn");
-    if (!input || !overallEl || !metersEl) return;
-
-    const presets = {
-      slop: "Our revolutionary next-gen platform seamlessly empowers teams to unleash world-class synergy across their workflow.",
-      sharp: "Cut CI build times by 68% with zero config. Trusted by 1,200 engineering teams under MIT License. Start free in 30 seconds.",
-      saas: "Automate customer onboarding in 2 minutes instead of 3 days. SOC2 verified with 99.95% uptime. Book a demo today.",
-    };
-    if (!input.value.trim()) {
-      input.value = presets.slop;
-    }
-
-    const evaluate = () => {
-      const text = input.value.trim();
-      const words = text ? text.split(/\s+/).filter(Boolean) : [];
-      const sentences = text.split(/[.!?]+/).filter((s) => s.trim());
-      const avgWords = words.length / Math.max(1, sentences.length);
-      const lower = text.toLowerCase();
-      const foundSlop = SLOP_WORDS.filter((w) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(lower));
-      const hasCta = CTA_RE.test(text);
-      const proofs = (text.match(PROOF_RE) || []).length;
-      const hasNum = /\b\d+/.test(text);
-
-      const clarity = Math.max(15, Math.min(100, 88 - (avgWords > 24 ? 18 : 0) - (words.length < 6 ? 25 : 0) - Math.min(36, foundSlop.length * 12)));
-      const cta = hasCta ? 95 : 30;
-      const proof = Math.min(100, 35 + proofs * 22 + (hasNum ? 15 : 0));
-      const antiSlop = Math.max(0, 100 - foundSlop.length * 22);
-      const overall = Math.round(clarity * 0.3 + cta * 0.25 + proof * 0.25 + antiSlop * 0.2);
-
-      overallEl.textContent = String(overall);
-      overallEl.style.color = overall >= 80 ? "var(--accent-rail)" : overall >= 55 ? "var(--warn-ink)" : "var(--bad-ink)";
-      verdictEl.textContent =
-        overall >= 82
-          ? "Sharp, specific, conversion-ready copy"
-          : foundSlop.length
-          ? `Found ${foundSlop.length} AI-slop buzzword${foundSlop.length > 1 ? "s" : ""}`
-          : !hasCta
-          ? "Add a direct action CTA and concrete numbers"
-          : "Add concrete proof metrics to boost trust";
-
-      const metrics = [
-        ["Clarity", clarity],
-        ["CTA Strength", cta],
-        ["Proof Density", proof],
-        ["Anti-Slop", antiSlop],
-      ];
-      metersEl.innerHTML = metrics
-        .map(
-          ([lbl, val]) => `
-        <div class="ls-pillar">
-          <div class="ls-pillar-head"><span>${lbl}</span><span class="mono-num">${val}/100</span></div>
-          <div class="ls-track"><div class="ls-fill" style="width:${Math.max(4, val)}%"></div></div>
-        </div>`
-        )
-        .join("");
-
-      pillsEl.innerHTML = foundSlop.length
-        ? `<span class="muted-sm">Flagged buzzwords:</span> ` + foundSlop.map((w) => `<span class="slop-hit">${esc(w)}</span>`).join("")
-        : `<span class="slop-clean">Zero AI-slop buzzwords detected.</span>`;
-
-      const cleaned = foundSlop.reduce(
-        (acc, w) => acc.replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi"), ""),
-        text
-      ).replace(/\s{2,}/g, " ").replace(/\s+([.,!?])/g, "$1").trim();
-      const baseSentence = cleaned.length >= 16 ? cleaned.replace(/[.!?]+$/, "") : "Replace manual setup with 1 deterministic workflow";
-      const proofSuffix = hasNum ? "" : " in under 60 seconds with 0 extra config";
-      const ctaSuffix = hasCta ? "." : ". Start free today.";
-      rewriteEl.textContent = `${baseSentence}${proofSuffix}${ctaSuffix}`;
-    };
-
-    input.addEventListener("input", evaluate);
-    document.querySelectorAll("[data-copy-preset]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        input.value = presets[btn.getAttribute("data-copy-preset")] || presets.sharp;
-        evaluate();
-      });
-    });
-    if (copyBtn) copyBtn.addEventListener("click", () => copyText(rewriteEl.textContent || "", "Copied rewrite"));
-    evaluate();
-  }
-
-  function initAssetBuilder() {
-    const nameEl = document.getElementById("hp-gen-name");
-    const urlEl = document.getElementById("hp-gen-url");
-    const descEl = document.getElementById("hp-gen-desc");
-    const previewEl = document.getElementById("hp-gen-preview");
-    const copyBtn = document.getElementById("hp-gen-copy");
-    const dlBtn = document.getElementById("hp-gen-dl");
-    if (!nameEl || !urlEl || !descEl || !previewEl) return;
-
-    let activeFile = "llms.txt";
-    let currentPack = {};
-
-    const rebuild = () => {
-      currentPack = buildGeoPackFromSignals(
-        nameEl.value.trim() || "Your Product",
-        urlEl.value.trim() || "https://example.com",
-        descEl.value.trim() || "Fast, reliable software built for modern teams.",
-        ["/", "/docs", "/pricing"]
+      let targetUrl = "https://pasted-document.local/";
+      try {
+        if (rawTarget && rawTarget.trim()) targetUrl = normalizeTargetUrl(rawTarget);
+      } catch (urlErr) {
+        console.debug("Using fallback URL label for pasted HTML:", urlErr);
+      }
+      setPipelineStage(3);
+      const audit = evaluateHtmlAudit(
+        targetUrl,
+        { ok: true, text: pasted, status: 200, finalUrl: targetUrl, latencyMs: 2, headers: {}, via: "paste-html" },
+        { robots: "", sitemap: "", llms: "", llmsFull: "" }
       );
-      previewEl.textContent = currentPack[activeFile] || "";
-    };
+      setPipelineStage(6);
+      saveReportLocally(audit);
+      renderAuditToWorkspace(audit);
+      setStatus(`Audit complete (${audit.score}/100 Grade ${audit.grade}) from pasted HTML.`, false);
+      return;
+    }
 
-    [nameEl, urlEl, descEl].forEach((el) => el.addEventListener("input", rebuild));
-    document.querySelectorAll("[data-hp-genfile]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        activeFile = btn.getAttribute("data-hp-genfile") || "llms.txt";
-        document.querySelectorAll("[data-hp-genfile]").forEach((b) => b.classList.toggle("active", b === btn));
-        previewEl.textContent = currentPack[activeFile] || "";
-      });
-    });
-    if (copyBtn) copyBtn.addEventListener("click", () => copyText(currentPack[activeFile] || "", `Copied ${activeFile}`));
-    if (dlBtn) dlBtn.addEventListener("click", () => downloadFile(activeFile, currentPack[activeFile] || ""));
-    rebuild();
-  }
+    let targetUrl;
+    try {
+      targetUrl = normalizeTargetUrl(rawTarget);
+    } catch (err) {
+      setStatus(err.message, true);
+      return;
+    }
 
-  function initInstallStrip() {
-    const cmdEl = document.getElementById("install-cmd-text");
-    const copyBtn = document.getElementById("install-cmd-copy");
-    if (!cmdEl) return;
+    setPipelineStage(1);
+    setStatus(`Fetching ${targetUrl} via Edge API or direct CORS pipeline...`, false);
 
-    document.querySelectorAll("[data-inst]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const key = btn.getAttribute("data-inst");
-        document.querySelectorAll("[data-inst]").forEach((b) => {
-          const on = b === btn;
-          b.classList.toggle("active", on);
-          b.setAttribute("aria-selected", String(on));
-        });
-        cmdEl.textContent = INSTALL_CMDS[key] || INSTALL_CMDS.cli;
-      });
-    });
-    if (copyBtn) copyBtn.addEventListener("click", () => copyText(cmdEl.textContent || "", "Command copied"));
-  }
+    let rootRes = null;
+    let extras = { robots: "", sitemap: "", llms: "", llmsFull: "" };
 
-  function initRubricExplorer() {
-    const filters = document.getElementById("hp-rubric-filters");
-    const list = document.getElementById("hp-rubric-list");
-    if (!filters || !list) return;
+    const edgeHit = await tryEdgeApi(targetUrl);
+    if (edgeHit && edgeHit.data) {
+      const d = edgeHit.data;
+      if (d.root && d.root.text) {
+        rootRes = {
+          ok: d.root.ok,
+          text: d.root.text,
+          status: d.root.status,
+          finalUrl: d.root.finalUrl || targetUrl,
+          latencyMs: d.root.latencyMs || 0,
+          headers: d.root.headers || {},
+          via: "cloudflare-edge",
+        };
+        extras = { robots: d.robots || "", sitemap: d.sitemap || "", llms: d.llms || "", llmsFull: d.llmsFull || "" };
+      }
+    }
 
-    const renderList = (pillar) => {
-      const items = pillar === "all" ? RULES : RULES.filter((r) => r[1] === pillar);
-      list.innerHTML = items
-        .map(
-          ([id, pil, sev, pts, title, fix]) => `
-        <div class="rubric-row">
-          <div class="rubric-row-meta">
-            <span class="mono-num rubric-id">${id}</span>
-            <span class="ls-sev ls-sev-${sev}">${sev}</span>
-            <span class="mono-num rubric-pts">${pts} pts</span>
-          </div>
-          <div class="rubric-row-main">
-            <strong>${esc(title)}</strong>
-            <span class="muted-sm">${esc(fix)}</span>
-          </div>
-        </div>`
-        )
-        .join("");
-    };
+    if (!rootRes) {
+      setPipelineStage(2);
+      const parsed = new URL(targetUrl);
+      const origin = parsed.origin;
+      const [rootTry, robotsTry, sitemapTry, llmsTry, llmsFullTry] = await Promise.all([
+        fetchTextDirectOrRelay(targetUrl, 8000),
+        fetchTextDirectOrRelay(`${origin}/robots.txt`, 4500),
+        fetchTextDirectOrRelay(`${origin}/sitemap.xml`, 4500),
+        fetchTextDirectOrRelay(`${origin}/llms.txt`, 4500),
+        fetchTextDirectOrRelay(`${origin}/llms-full.txt`, 4500),
+      ]);
+      rootRes = rootTry;
+      extras = {
+        robots: robotsTry.ok ? robotsTry.text : "",
+        sitemap: sitemapTry.ok ? sitemapTry.text : "",
+        llms: llmsTry.ok ? llmsTry.text : "",
+        llmsFull: llmsFullTry.ok ? llmsFullTry.text : "",
+      };
+    }
 
-    filters.querySelectorAll("[data-rpillar]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        filters.querySelectorAll("[data-rpillar]").forEach((b) => b.classList.toggle("active", b === btn));
-        renderList(btn.getAttribute("data-rpillar") || "all");
-      });
-    });
-    renderList("all");
+    if (!rootRes || !rootRes.ok || !rootRes.text) {
+      setPipelineStage(3);
+      setStatus("Direct fetch blocked by target CORS policy; trying public metadata fallback...", false);
+      const ml = await fetchMicrolinkFallback(targetUrl);
+      if (ml) {
+        rootRes = ml;
+      } else {
+        setStatus(
+          "Target site blocks browser CORS relays. Switch to Paste HTML mode above or run Deep Crawl via GitHub Actions.",
+          true
+        );
+        return;
+      }
+    }
+
+    setPipelineStage(4);
+    const audit = evaluateHtmlAudit(targetUrl, rootRes, extras);
+    setPipelineStage(5);
+    saveReportLocally(audit);
+    renderAuditToWorkspace(audit);
+    setPipelineStage(6);
+    setStatus(
+      `Audit complete for ${audit.target} (${audit.score}/100 Grade ${audit.grade} | Perf ${audit.performance_analysis.score}/100 | Sec ${audit.security_diagnostics.score}/100 | ${audit.performance_analysis.latency_ms} ms via ${audit.via}).`,
+      false
+    );
   }
 
   function initScanner() {
     const form = document.getElementById("live-scan-form");
-    const input = document.getElementById("live-scan-url");
-    const submitBtn = document.getElementById("live-scan-btn");
-    const statusEl = document.getElementById("live-scan-status");
-    const resultEl = document.getElementById("live-scan-result");
-    const ghLink = document.getElementById("gh-deep-audit-link");
-    const demoBtn = document.getElementById("load-interactive-demo");
-    const pasteToggle = document.getElementById("toggle-paste-html");
-    const pasteBox = document.getElementById("paste-html-box");
-    const pasteInput = document.getElementById("paste-html-input");
-    const pasteRunBtn = document.getElementById("paste-html-run");
-    const pasteSampleBtn = document.getElementById("paste-html-sample");
-    if (!form || !input || !submitBtn || !statusEl || !resultEl) return;
+    if (!form) return;
 
-    const updateGhLink = () => {
-      if (!ghLink) return;
-      const val = input.value.trim();
-      ghLink.href = ghDeepAuditUrl(val && /^https?:\/\//i.test(val) ? val : val ? `https://${val}` : "");
+    const urlInput = document.getElementById("scan-url-input");
+    const pasteWrap = document.getElementById("paste-html-wrap");
+    const modeBtns = document.querySelectorAll(".mode-btn");
+
+    modeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentMode = btn.getAttribute("data-mode") || "url";
+        modeBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
+        if (pasteWrap) pasteWrap.hidden = currentMode !== "html";
+      });
+    });
+
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      runScan(urlInput ? urlInput.value : "");
+    });
+
+    document.querySelectorAll(".quick-target-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const u = btn.getAttribute("data-url") || "";
+        if (urlInput) urlInput.value = u;
+        currentMode = "url";
+        modeBtns.forEach((b) => b.classList.toggle("is-active", b.getAttribute("data-mode") === "url"));
+        if (pasteWrap) pasteWrap.hidden = true;
+        runScan(u);
+      });
+    });
+
+    document.querySelectorAll(".sev-filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentSeverityFilter = btn.getAttribute("data-sev") || "all";
+        document.querySelectorAll(".sev-filter-btn").forEach((b) => b.classList.toggle("is-active", b === btn));
+        renderFindingsList();
+      });
+    });
+
+    document.querySelectorAll(".pack-tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activePackFile = btn.getAttribute("data-file") || "llms.txt";
+        document.querySelectorAll(".pack-tab-btn").forEach((b) => b.classList.toggle("is-active", b === btn));
+        renderDeployPackCode();
+      });
+    });
+
+    const dlPackBtn = document.getElementById("dev-pack-download");
+    if (dlPackBtn) {
+      dlPackBtn.addEventListener("click", () => {
+        if (!currentAudit || !currentAudit.geo_pack) return;
+        triggerDownload(activePackFile, currentAudit.geo_pack[activePackFile] || "", "text/plain;charset=utf-8");
+      });
+    }
+
+    const expJsonBtn = document.getElementById("export-json-btn");
+    if (expJsonBtn) {
+      expJsonBtn.addEventListener("click", () => {
+        if (!currentAudit) return;
+        triggerDownload("growthpilot-audit.json", JSON.stringify(currentAudit, null, 2), "application/json");
+      });
+    }
+
+    const expCsvBtn = document.getElementById("export-csv-btn");
+    if (expCsvBtn) {
+      expCsvBtn.addEventListener("click", () => {
+        if (!currentAudit) return;
+        triggerDownload("growthpilot-findings.csv", renderCsvFromAudit(currentAudit), "text/csv;charset=utf-8");
+      });
+    }
+
+    const expPdfBtn = document.getElementById("export-pdf-btn");
+    if (expPdfBtn) {
+      expPdfBtn.addEventListener("click", () => {
+        window.print();
+      });
+    }
+
+    const clearReportsBtn = document.getElementById("clear-reports-btn");
+    if (clearReportsBtn) {
+      clearReportsBtn.addEventListener("click", () => {
+        localStorage.removeItem(STORAGE_KEY);
+        renderSavedReportsTable();
+      });
+    }
+
+    // Conversion Intelligence interactive copy grader
+    const croForm = document.getElementById("cro-grader-form");
+    const runCro = () => {
+      const txt = (document.getElementById("cro-copy-input") || {}).value || "";
+      const prod = (document.getElementById("cro-product-input") || {}).value || "GrowthPilot";
+      const res = analyzeCroCopy(txt, prod);
+      const setT = (id, v) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = v;
+      };
+      setT("cro-overall", `${res.overall_cro_score}/100`);
+      setT("cro-clarity", `${res.clarity_score}/100`);
+      setT("cro-cta", `${res.cta_score}/100`);
+      setT("cro-antislop", `${res.anti_slop_score}/100`);
+      setT("cro-rewrite-pas", res.rewrites.pas);
+      setT("cro-rewrite-jtbd", res.rewrites.jtbd);
+      setT("cro-rewrite-metric", res.rewrites.metric);
+      const issEl = document.getElementById("cro-issues-list");
+      if (issEl) {
+        issEl.innerHTML = res.issues.length
+          ? res.issues.map((i) => `<li>${escHtml(i)}</li>`).join("")
+          : `<li>Strong copy: clear CTA, measurable proof, and zero generic hype words.</li>`;
+      }
     };
-    input.addEventListener("input", updateGhLink);
-
-    if (pasteToggle && pasteBox) {
-      pasteToggle.addEventListener("click", () => {
-        const nextOpen = pasteBox.hidden;
-        pasteBox.hidden = !nextOpen;
-        pasteToggle.classList.toggle("active", nextOpen);
-        pasteToggle.setAttribute("aria-expanded", String(nextOpen));
-        if (nextOpen && pasteInput) pasteInput.focus();
+    if (croForm) {
+      croForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        runCro();
       });
+      runCro();
     }
 
-    if (pasteSampleBtn && pasteInput) {
-      pasteSampleBtn.addEventListener("click", () => {
-        pasteInput.value = `<!doctype html>
-<html lang="en">
-  <head>
-    <title>Acme Cloud | Deploy Postgres in 3 Seconds</title>
-    <meta name="description" content="Deploy managed Postgres databases in 3 seconds with automatic backups and zero cold starts." />
-    <link rel="canonical" href="https://acme.dev/" />
-    <meta property="og:title" content="Acme Cloud" />
-    <meta name="twitter:card" content="summary_large_image" />
-  </head>
-  <body>
-    <h1>Deploy Postgres in 3 seconds.</h1>
-    <p>Trusted by 1,400 teams with 99.99% uptime. Start free in 30 seconds.</p>
-  </body>
-</html>`;
-        pasteInput.focus();
-      });
-    }
-
-    if (pasteRunBtn && pasteInput) {
-      pasteRunBtn.addEventListener("click", () => {
-        const rawHtml = pasteInput.value.trim();
-        if (!rawHtml) {
-          statusEl.hidden = false;
-          statusEl.className = "ls-status is-error";
-          statusEl.textContent = "Paste HTML markup first, or click Load Sample HTML.";
-          return;
-        }
-        statusEl.hidden = true;
-        const pipe = document.getElementById("live-scan-pipeline");
-        if (pipe) pipe.hidden = true;
-        let urlForScore = "https://pasted-page.example/";
-        try {
-          if (input.value.trim()) urlForScore = normalizeTargetUrl(input.value.trim());
-        } catch {
-          // keep fallback URL
-        }
-        const data = scoreHtmlContent(rawHtml, urlForScore, {
-          source: "pasted-html",
-          framework: "Pasted HTML",
-          latencyMs: 1,
-        });
-        renderResults(resultEl, data);
-      });
-    }
-
-    async function executeScan(rawUrl) {
-      let target;
-      try {
-        target = normalizeTargetUrl(rawUrl);
-      } catch (err) {
-        statusEl.hidden = false;
-        statusEl.className = "ls-status is-error";
-        statusEl.textContent = err.message;
-        return;
+    // Run an instant initial self-audit of the current document so all 18 modules display real data immediately
+    const initialUrl = location.protocol.startsWith("http") ? location.href.split("#")[0] : "https://codesphere-u.github.io/growthpilot/";
+    const initialAudit = evaluateHtmlAudit(
+      initialUrl,
+      {
+        ok: true,
+        text: document.documentElement.outerHTML,
+        status: 200,
+        finalUrl: initialUrl,
+        latencyMs: 4,
+        headers: {},
+        via: "local-dom-self-audit",
+      },
+      {
+        robots: "User-agent: *\nAllow: /\nUser-agent: OAI-SearchBot\nAllow: /\nUser-agent: GPTBot\nAllow: /\nUser-agent: ClaudeBot\nAllow: /\nUser-agent: PerplexityBot\nAllow: /\nUser-agent: Google-Extended\nAllow: /\n",
+        sitemap: "<urlset><url><loc>https://codesphere-u.github.io/growthpilot/</loc></url></urlset>",
+        llms: "# GrowthPilot\n\nOpen-source dragon intelligence platform for SEO, GEO, Performance, Security, and CRO.",
+        llmsFull: "# GrowthPilot Full Context\n\nDeterministic open-source website intelligence engine by Codesphere Innovations.",
       }
-
-      input.value = target;
-      updateGhLink();
-      submitBtn.disabled = true;
-      submitBtn.textContent = "Scanning...";
-      statusEl.hidden = true;
-      resetPipeline();
-      resultEl.innerHTML = "";
-
-      try {
-        let data = await tryLocalServeApi(target);
-        if (!data) {
-          data = await scanInBrowser(target);
-        } else {
-          ["html", "geo", "schema", "score"].forEach((s) => setPipelineState(s, "done"));
-        }
-        renderResults(resultEl, data);
-      } catch (err) {
-        statusEl.hidden = false;
-        statusEl.className = "ls-status is-error";
-        statusEl.textContent = err.message || "Scan failed for this URL.";
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Scan URL Free";
-      }
-    }
-
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      executeScan(input.value);
-    });
-
-    document.querySelectorAll("[data-scan-sample]").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        executeScan(chip.getAttribute("data-scan-sample") || "");
-      });
-    });
-
-    if (demoBtn) {
-      demoBtn.addEventListener("click", () => {
-        statusEl.hidden = true;
-        const pipe = document.getElementById("live-scan-pipeline");
-        if (pipe) pipe.hidden = true;
-        input.value = "https://pulseforge.dev";
-        updateGhLink();
-        renderResults(resultEl, buildDemoAuditData());
-      });
-    }
-
-    // Load interactive sample immediately so the homepage feels alive on first paint
-    renderResults(resultEl, buildDemoAuditData());
+    );
+    renderAuditToWorkspace(initialAudit);
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    initWorkbenchModes();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initScanner);
+  } else {
     initScanner();
-    initCopyGrader();
-    initAssetBuilder();
-    initInstallStrip();
-    initRubricExplorer();
-  });
+  }
 })();

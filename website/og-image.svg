@@ -1,51 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="GrowthPilot — Autonomous SEO, GEO/AEO, AI-Bot X-Ray and CRO Engine">
-  <defs>
-    <pattern id="ogDots" width="28" height="28" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1.2" fill="#102019" fill-opacity="0.07" />
-    </pattern>
-  </defs>
-  <rect width="1200" height="630" fill="#F7F8F6" />
-  <rect width="1200" height="630" fill="url(#ogDots)" />
-  <rect x="32" y="32" width="1136" height="566" rx="24" fill="#FFFFFF" stroke="#D2DDD7" stroke-width="2" />
-
-  <g transform="translate(80, 92)">
-    <rect x="0" y="0" width="68" height="68" rx="16" fill="#102019" />
-    <circle cx="34" cy="34" r="18" fill="none" stroke="#8CE9BF" stroke-width="3" />
-    <path d="M34 19 L41 39 L34 34.5 L27 39 Z" fill="#8CE9BF" />
-    <text x="90" y="47" fill="#102019" font-family="'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif" font-size="52" font-weight="800" letter-spacing="-1.6">GrowthPilot</text>
-    <rect x="404" y="16" width="82" height="32" rx="16" fill="#E3F4EC" stroke="#0B7A53" stroke-width="1.4" />
-    <text x="445" y="37" text-anchor="middle" fill="#0B7A53" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="15" font-weight="700">v1.5.0</text>
-  </g>
-
-  <text x="80" y="242" fill="#102019" font-family="'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif" font-size="44" font-weight="800" letter-spacing="-1.2">
-    Make your site impossible to miss
-  </text>
-  <text x="80" y="294" fill="#102019" font-family="'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif" font-size="44" font-weight="800" letter-spacing="-1.2">
-    in Google &amp; AI search.
-  </text>
-
-  <text x="80" y="352" fill="#4B5F56" font-family="'Inter', -apple-system, sans-serif" font-size="22">
-    Instant live URL scanner, 18 deterministic rules, llms.txt &amp; JSON-LD generator,
-  </text>
-  <text x="80" y="384" fill="#4B5F56" font-family="'Inter', -apple-system, sans-serif" font-size="22">
-    AI-Bot SSR X-Ray, MCP server, and GitHub Actions CI gate.
-  </text>
-
-  <g transform="translate(80, 444)">
-    <rect x="0" y="0" width="210" height="84" rx="14" fill="#F7F8F6" stroke="#D2DDD7" />
-    <text x="20" y="36" fill="#0B7A53" font-family="'Plus Jakarta Sans', sans-serif" font-size="30" font-weight="800">100/100</text>
-    <text x="20" y="64" fill="#4B5F56" font-family="'Inter', sans-serif" font-size="14">Deterministic Grading</text>
-
-    <rect x="230" y="0" width="210" height="84" rx="14" fill="#F7F8F6" stroke="#D2DDD7" />
-    <text x="250" y="36" fill="#0369A1" font-family="'Plus Jakarta Sans', sans-serif" font-size="30" font-weight="800">12 Files</text>
-    <text x="250" y="64" fill="#4B5F56" font-family="'Inter', sans-serif" font-size="14">Auto-Generated Pack</text>
-
-    <rect x="460" y="0" width="240" height="84" rx="14" fill="#F7F8F6" stroke="#D2DDD7" />
-    <text x="480" y="36" fill="#102019" font-family="'Plus Jakarta Sans', sans-serif" font-size="30" font-weight="800">0 Deps</text>
-    <text x="480" y="64" fill="#4B5F56" font-family="'Inter', sans-serif" font-size="14">Open Source MIT Engine</text>
-
-    <rect x="720" y="0" width="320" height="84" rx="14" fill="#102019" />
-    <text x="744" y="38" fill="#8CE9BF" font-family="'JetBrains Mono', monospace" font-size="16" font-weight="700">growthpilot --serve</text>
-    <text x="744" y="64" fill="#CBD7D1" font-family="'Inter', sans-serif" font-size="14">Live Web Studio + HTTP MCP</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <rect width="1200" height="630" fill="#080c0b"/>
+  <path d="M0 90 H1200 M0 180 H1200 M0 270 H1200 M0 360 H1200 M0 450 H1200 M0 540 H1200" stroke="#c4d4cd" stroke-opacity="0.06"/>
+  <path d="M120 0 V630 M240 0 V630 M360 0 V630 M480 0 V630 M600 0 V630 M720 0 V630 M840 0 V630 M960 0 V630 M1080 0 V630" stroke="#c4d4cd" stroke-opacity="0.06"/>
+  <rect x="64" y="64" width="1072" height="502" rx="16" fill="#0e1513" stroke="#10b981" stroke-opacity="0.45" stroke-width="2"/>
+  <text x="112" y="150" fill="#39ff88" font-family="monospace" font-size="22" font-weight="700">CODESPHERE INNOVATIONS // OPEN-SOURCE INTELLIGENCE</text>
+  <text x="112" y="245" fill="#ecf3ef" font-family="sans-serif" font-size="64" font-weight="800">GROWTHPILOT</text>
+  <text x="112" y="310" fill="#10b981" font-family="sans-serif" font-size="30" font-weight="700">UNLEASH INTELLIGENCE. DOMINATE DIGITAL GROWTH.</text>
+  <text x="112" y="375" fill="#9db0a7" font-family="sans-serif" font-size="24">Open-source SEO, GEO (llms.txt), AI Search, Schema, Performance,</text>
+  <text x="112" y="410" fill="#9db0a7" font-family="sans-serif" font-size="24">CRO &amp; Security Diagnostics Engine. Zero login. MIT License.</text>
+  <text x="112" y="510" fill="#c4d4cd" font-family="monospace" font-size="20">https://codesphere-u.github.io/growthpilot/</text>
+  <g transform="translate(820,165)">
+    <polygon points="120,15 230,70 190,150 240,220 120,285 30,220 65,115" fill="#060a09" stroke="#10b981" stroke-width="3"/>
+    <polyline points="65,115 145,145 230,70" stroke="#39ff88" stroke-width="3" fill="none"/>
+    <polyline points="145,145 120,285" stroke="#c4d4cd" stroke-width="2.5" fill="none"/>
+    <circle cx="156" cy="112" r="8" fill="#39ff88"/>
   </g>
 </svg>

@@ -30,6 +30,7 @@ jobs:
       contains(github.event.issue.labels.*.name, 'live-audit') ||
       startsWith(github.event.issue.title, '[Audit]')
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - name: Checkout GrowthPilot
         uses: actions/checkout@v4
@@ -63,10 +64,14 @@ jobs:
               raw = f"https://{raw}"
 
           max_pages = os.environ.get("INPUT_MAX_PAGES") or "10"
+          max_cap = 25 if os.environ.get("GITHUB_EVENT_NAME") == "issues" else 50
           try:
-              mp = max(1, min(50, int(max_pages)))
+              mp = max(1, min(max_cap, int(max_pages)))
           except ValueError:
               mp = 10
+          if len(raw) > 2048 or "@" in raw.split("://", 1)[-1].split("/", 1)[0]:
+              print("Rejected oversized or credential-bearing URL.", file=sys.stderr)
+              sys.exit(1)
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write(f"url={raw}\n")
@@ -78,7 +83,9 @@ jobs:
         run: |
           python3 skills/growthpilot/scripts/growthpilot.py "${{ steps.target.outputs.url }}" \
             --max-pages "${{ steps.target.outputs.max_pages }}" \
-            --output-dir ./audit-output
+            --output-dir ./audit-output \
+            --csv ./audit-output/growth-findings.csv \
+            --sarif ./audit-output/growthpilot.sarif
 
           python3 - <<'PY'
           import json, os
@@ -90,11 +97,13 @@ jobs:
           target = summary["target"]
           findings = summary.get("findings", [])
           pillars = summary.get("pillars", [])
+          perf = summary.get("performance_analysis") or {}
+          sec = summary.get("security_diagnostics") or {}
 
           lines = [
               f"## GrowthPilot Deep Audit Report: `{target}`",
               "",
-              f"**Score:** `{score}/100` (**Grade {grade}**) | **Findings:** `{len(findings)}` | **Engine:** GrowthPilot `v{summary.get('version', '1.5.0')}` on GitHub Actions",
+              f"**Growth Score:** `{score}/100` (**Grade {grade}**) | **Performance:** `{perf.get('score', 'N/A')}/100` | **Security Hygiene:** `{sec.get('score', 'N/A')}/100` | **Findings:** `{len(findings)}` | **Engine:** GrowthPilot `v{summary.get('version', '2.0.0')}`",
               "",
               "| Pillar | Score | Status |",
               "| :--- | :---: | :---: |",
@@ -108,13 +117,13 @@ jobs:
           if findings:
               lines.append("### Top Priority Fixes")
               for f in findings[:8]:
-                  lines.append(f"- **`{f['rule_id']}` (+{f['points_lost']} pts, {f['severity'].upper()})** — {f['title']}. *Fix:* {f['remediation']}")
+                  lines.append(f"- **`{f['rule_id']}` (+{f['points_lost']} pts, {f['severity'].upper()})**: {f['title']}. *Fix:* {f['remediation']}")
           else:
               lines.append("All 18 deterministic SEO, GEO (`llms.txt`), Schema.org, Social, CRO, and Launch checks passed.")
 
           lines.extend([
               "",
-              "Download the full interactive HTML Command Center (`growthpilot-report.html`) and all 12 generated deploy files (`llms.txt`, `robots.txt`, `SEO_SCHEMA.jsonld`, `HEAD_TAGS.html`, `sitemap.xml`) from the **Artifacts** section of this workflow run.",
+              "Download the full interactive HTML report (`growthpilot-report.html`), CSV findings (`growth-findings.csv`), SARIF (`growthpilot.sarif`), and all generated deploy files (`llms.txt`, `robots.txt`, `SEO_SCHEMA.jsonld`, `HEAD_TAGS.html`, `sitemap.xml`) from the **Artifacts** section of this workflow run.",
           ])
           md = "\n".join(lines) + "\n"
           Path("audit-output/COMMENT.md").write_text(md, encoding="utf-8")

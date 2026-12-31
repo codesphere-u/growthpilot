@@ -1,11 +1,11 @@
 {
-  "name": "GrowthPilot — Autonomous SEO, GEO/AEO & CRO Engine",
+  "name": "GrowthPilot — Open-Source Dragon Intelligence Platform",
   "short_name": "GrowthPilot",
-  "description": "Zero-dependency autonomous marketing, Technical SEO, GEO/AEO (llms.txt), Schema.org & CRO platform.",
+  "description": "Open-source website intelligence engine for Technical SEO, GEO/AEO (llms.txt), AI Search Readiness, Schema, Performance, CRO, and Security Diagnostics.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#fffdf2",
-  "theme_color": "#8ce9bf",
+  "background_color": "#080c0b",
+  "theme_color": "#10b981",
   "icons": [
     {
       "src": "./favicon.svg",

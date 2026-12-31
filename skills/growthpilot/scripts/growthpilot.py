@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import csv
 import dataclasses
 import html
+import io
 import ipaddress
 import json
 import os
@@ -37,7 +39,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Literal
 
-VERSION = "1.5.0"
+VERSION = "2.0.0"
 
 Severity = Literal["critical", "high", "medium", "low"]
 SEVERITY_ORDER: dict[str, int] = {"none": 99, "low": 1, "medium": 2, "high": 3, "critical": 4}
@@ -170,6 +172,14 @@ class ProjectProfile:
     ssr_unmounted_faqs: int = 0
     avg_latency_ms: int = 0
     broken_routes: list[str] = dataclasses.field(default_factory=list)
+    response_headers: dict[str, str] = dataclasses.field(default_factory=dict)
+    html_bytes: int = 0
+    scripts_count: int = 0
+    render_blocking_scripts: int = 0
+    stylesheets_count: int = 0
+    images_count: int = 0
+    inline_script_bytes: int = 0
+    mixed_content_urls: list[str] = dataclasses.field(default_factory=list)
 
 
 RULE_DEFINITIONS: dict[str, tuple[str, Severity, str, str, int]] = {
@@ -718,8 +728,40 @@ def _scan_html_signals(raw_html: str, profile: ProjectProfile, is_root: bool = T
             profile.has_h1 = True
 
         for img_tag in re.findall(r"<img\b[^>]*>", raw_html, re.IGNORECASE):
+            profile.images_count += 1
             if not re.search(r'\balt=["\'][^"\']+["\']', img_tag, re.IGNORECASE):
                 profile.images_missing_alt += 1
+
+        profile.html_bytes = max(profile.html_bytes, len(raw_html.encode("utf-8", errors="ignore")))
+        script_tags = re.findall(r"<script\b[^>]*>", raw_html, re.IGNORECASE)
+        profile.scripts_count = max(profile.scripts_count, len(script_tags))
+        head_m = re.search(r"<head\b[^>]*>(.*?)</head>", raw_html, re.IGNORECASE | re.DOTALL)
+        if head_m:
+            blocking = 0
+            for st in re.findall(r"<script\b[^>]*>", head_m.group(1), re.IGNORECASE):
+                has_src = bool(re.search(r'\bsrc=["\']', st, re.IGNORECASE))
+                is_async_or_defer = bool(
+                    re.search(r'\b(?:async|defer)\b|type=["\'](?:module|application/ld\+json)["\']', st, re.IGNORECASE)
+                )
+                if has_src and not is_async_or_defer:
+                    blocking += 1
+            profile.render_blocking_scripts = max(profile.render_blocking_scripts, blocking)
+        profile.stylesheets_count = max(
+            profile.stylesheets_count,
+            len(re.findall(r'<link\b[^>]*rel=["\'][^"\']*stylesheet[^"\']*["\'][^>]*>', raw_html, re.IGNORECASE)),
+        )
+        inline_bytes = sum(
+            len(m.group(1).encode("utf-8", errors="ignore"))
+            for m in re.finditer(r"<script\b(?![^>]*\bsrc=)[^>]*>(.*?)</script>", raw_html, re.IGNORECASE | re.DOTALL)
+        )
+        profile.inline_script_bytes = max(profile.inline_script_bytes, inline_bytes)
+        if profile.site_url.startswith("https://"):
+            for mc_m in re.finditer(r'(?:src|href)=["\'](http://[^"\']+)["\']', raw_html, re.IGNORECASE):
+                mc_url = mc_m.group(1)
+                mc_host = (urllib.parse.urlparse(mc_url).hostname or "").lower()
+                if mc_host not in {"www.w3.org", "schema.org", "localhost", "127.0.0.1"}:
+                    if mc_url not in profile.mixed_content_urls and len(profile.mixed_content_urls) < 12:
+                        profile.mixed_content_urls.append(mc_url)
 
         if re.search(r"application/ld\+json", raw_html, re.IGNORECASE):
             profile.has_json_ld = True
@@ -818,7 +860,13 @@ def _scan_html_signals(raw_html: str, profile: ProjectProfile, is_root: bool = T
     )
     profile.proof_count += len(PROOF_PATTERNS.findall(visible_html))
     profile.citability_count += len(re.findall(r"(?:<table\b|<dl\b|<details\b|\b\d+(?:\.\d+)?%)", visible_html, re.I))
-    for w in _extract_slop_words(visible_html):
+    slop_html = re.sub(
+        r"<([a-z0-9]+)\b[^>]*\bdata-slop-allow\b[^>]*>.*?</\1>",
+        " ",
+        visible_html,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    for w in _extract_slop_words(slop_html):
         if w not in profile.slop_words_found:
             profile.slop_words_found.append(w)
 
@@ -926,6 +974,22 @@ def scan_live_url(
                 if track_root:
                     profile.http_status = status
                     profile.final_url = str(resp.geturl())
+                    tracked_hdrs = (
+                        "strict-transport-security",
+                        "content-security-policy",
+                        "x-content-type-options",
+                        "x-frame-options",
+                        "referrer-policy",
+                        "permissions-policy",
+                        "cache-control",
+                        "content-encoding",
+                        "server",
+                        "access-control-allow-origin",
+                    )
+                    for h_name in tracked_hdrs:
+                        h_val = resp.headers.get(h_name)
+                        if h_val is not None:
+                            profile.response_headers[h_name] = str(h_val).strip()[:300]
                 if status >= 400:
                     return None, status, elapsed_ms
                 raw_bytes: bytes = resp.read(2_000_000)
@@ -1467,6 +1531,295 @@ def scan_directory(target: Path, site_url_override: str | None = None) -> Projec
     return profile
 
 
+def analyze_performance(profile: ProjectProfile) -> dict[str, Any]:
+    """Compute deterministic performance telemetry and recommendations from measured HTML and HTTP signals."""
+    findings: list[dict[str, Any]] = []
+    score = 100
+    is_live = profile.http_status > 0 or bool(profile.response_headers)
+    html_kb = round(profile.html_bytes / 1024.0, 1) if profile.html_bytes > 0 else 0.0
+    compression = profile.response_headers.get("content-encoding", "")
+    cache_control = profile.response_headers.get("cache-control", "")
+
+    if profile.avg_latency_ms > 1500:
+        score -= 22
+        findings.append(
+            {
+                "id": "PERF001",
+                "severity": "critical",
+                "title": f"High origin response latency ({profile.avg_latency_ms} ms)",
+                "evidence": f"Measured response time: {profile.avg_latency_ms} ms (target <= 600 ms).",
+                "remediation": "Enable edge CDN caching, reduce server TTFB, and cache static HTML responses.",
+            }
+        )
+    elif profile.avg_latency_ms > 600:
+        score -= 10
+        findings.append(
+            {
+                "id": "PERF001",
+                "severity": "warning",
+                "title": f"Elevated response latency ({profile.avg_latency_ms} ms)",
+                "evidence": f"Measured response time: {profile.avg_latency_ms} ms (target <= 600 ms).",
+                "remediation": "Serve cacheable pages from a CDN edge or pre-render static routes.",
+            }
+        )
+
+    if profile.html_bytes > 250_000:
+        score -= 18
+        findings.append(
+            {
+                "id": "PERF002",
+                "severity": "warning",
+                "title": f"Heavy HTML document payload ({html_kb} KB)",
+                "evidence": f"Root HTML size is {profile.html_bytes:,} bytes ({html_kb} KB).",
+                "remediation": "Trim inline serialized state/JSON blobs and lazy-load secondary UI sections.",
+            }
+        )
+    elif profile.html_bytes > 120_000:
+        score -= 8
+        findings.append(
+            {
+                "id": "PERF002",
+                "severity": "recommendation",
+                "title": f"Moderately large HTML payload ({html_kb} KB)",
+                "evidence": f"Root HTML size is {profile.html_bytes:,} bytes ({html_kb} KB).",
+                "remediation": "Keep initial HTML payload under 100 KB for faster mobile First Contentful Paint.",
+            }
+        )
+
+    if profile.render_blocking_scripts > 0:
+        deduction = min(24, profile.render_blocking_scripts * 8)
+        score -= deduction
+        findings.append(
+            {
+                "id": "PERF003",
+                "severity": "warning" if profile.render_blocking_scripts <= 2 else "critical",
+                "title": f"{profile.render_blocking_scripts} render-blocking script(s) in <head>",
+                "evidence": f"Detected {profile.render_blocking_scripts} synchronous <script src> tag(s) without defer or async.",
+                "remediation": "Add `defer` or `async` attributes to non-critical <head> scripts.",
+            }
+        )
+
+    if profile.scripts_count > 20:
+        score -= 10
+        findings.append(
+            {
+                "id": "PERF004",
+                "severity": "recommendation",
+                "title": f"High script tag count ({profile.scripts_count} scripts)",
+                "evidence": f"Document references {profile.scripts_count} <script> elements.",
+                "remediation": "Bundle or defer third-party scripts to reduce main-thread parse and execution overhead.",
+            }
+        )
+
+    if is_live and not cache_control:
+        score -= 8
+        findings.append(
+            {
+                "id": "PERF005",
+                "severity": "recommendation",
+                "title": "Missing Cache-Control response header",
+                "evidence": "Origin response omitted Cache-Control directive.",
+                "remediation": "Set explicit Cache-Control headers (e.g. `public, max-age=300, stale-while-revalidate=86400`).",
+            }
+        )
+
+    return {
+        "score": max(0, min(100, score)),
+        "measured_live": is_live,
+        "latency_ms": profile.avg_latency_ms,
+        "html_bytes": profile.html_bytes,
+        "html_kb": html_kb,
+        "scripts_count": profile.scripts_count,
+        "render_blocking_scripts": profile.render_blocking_scripts,
+        "stylesheets_count": profile.stylesheets_count,
+        "images_count": profile.images_count,
+        "inline_script_bytes": profile.inline_script_bytes,
+        "compression": compression or ("not_measured_static" if not is_live else "none_detected"),
+        "cache_control": cache_control or ("not_measured_static" if not is_live else "missing"),
+        "findings": findings,
+    }
+
+
+def analyze_security(profile: ProjectProfile) -> dict[str, Any]:
+    """Evaluate public security hygiene headers, HTTPS enforcement, and mixed-content exposure."""
+    is_live = profile.http_status > 0 or bool(profile.response_headers)
+    effective_url = profile.final_url or profile.site_url
+    is_https = effective_url.lower().startswith("https://")
+    hdrs = profile.response_headers
+
+    checked_headers = [
+        (
+            "strict-transport-security",
+            "SEC002",
+            "warning",
+            "Missing Strict-Transport-Security (HSTS) header",
+            "Add `Strict-Transport-Security: max-age=31536000; includeSubDomains` on HTTPS responses.",
+            15,
+        ),
+        (
+            "content-security-policy",
+            "SEC003",
+            "warning",
+            "Missing Content-Security-Policy (CSP) header",
+            "Define a Content-Security-Policy restricting script-src, object-src, and frame-ancestors.",
+            18,
+        ),
+        (
+            "x-content-type-options",
+            "SEC004",
+            "warning",
+            "Missing X-Content-Type-Options header",
+            "Set `X-Content-Type-Options: nosniff` to prevent MIME-type confusion.",
+            12,
+        ),
+        (
+            "x-frame-options",
+            "SEC005",
+            "recommendation",
+            "Missing X-Frame-Options header (clickjacking guard)",
+            "Set `X-Frame-Options: DENY` or `SAMEORIGIN` (or CSP `frame-ancestors`).",
+            10,
+        ),
+        (
+            "referrer-policy",
+            "SEC006",
+            "recommendation",
+            "Missing Referrer-Policy header",
+            "Set `Referrer-Policy: strict-origin-when-cross-origin` to limit URL leakage.",
+            8,
+        ),
+        (
+            "permissions-policy",
+            "SEC007",
+            "recommendation",
+            "Missing Permissions-Policy header",
+            "Restrict unused browser APIs with `Permissions-Policy: camera=(), microphone=(), geolocation=()`.",
+            7,
+        ),
+    ]
+
+    score = 100
+    findings: list[dict[str, Any]] = []
+    headers_present: list[str] = []
+    headers_missing: list[str] = []
+
+    if not is_https:
+        score -= 30
+        findings.append(
+            {
+                "id": "SEC001",
+                "severity": "critical",
+                "title": "Site URL does not enforce HTTPS",
+                "evidence": f"Evaluated URL `{effective_url}` does not use the https:// scheme.",
+                "remediation": "Serve all public traffic over TLS (HTTPS) with permanent 301 redirects from HTTP.",
+            }
+        )
+
+    if profile.mixed_content_urls:
+        score -= 18
+        findings.append(
+            {
+                "id": "SEC008",
+                "severity": "critical",
+                "title": f"Mixed-content HTTP references detected ({len(profile.mixed_content_urls)})",
+                "evidence": f"Sample insecure URLs: {', '.join(profile.mixed_content_urls[:3])}",
+                "remediation": "Upgrade all subresource src/href links on HTTPS pages to https://.",
+            }
+        )
+
+    if is_live:
+        for hdr_key, rule_id, sev, title, fix, pts in checked_headers:
+            if hdr_key in hdrs and hdrs[hdr_key]:
+                headers_present.append(hdr_key)
+            else:
+                headers_missing.append(hdr_key)
+                score -= pts
+                findings.append(
+                    {
+                        "id": rule_id,
+                        "severity": sev,
+                        "title": title,
+                        "evidence": f"Header `{hdr_key}` was absent from live HTTP response.",
+                        "remediation": fix,
+                    }
+                )
+
+    return {
+        "score": max(0, min(100, score)),
+        "measured_live": is_live,
+        "is_https": is_https,
+        "headers_present": headers_present,
+        "headers_missing": headers_missing,
+        "mixed_content_count": len(profile.mixed_content_urls),
+        "mixed_content_urls": profile.mixed_content_urls[:8],
+        "findings": findings,
+    }
+
+
+def render_csv_report(audit: dict[str, Any]) -> str:
+    """Render all core, performance, and security audit findings to RFC 4180 CSV."""
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "category",
+            "rule_id",
+            "pillar",
+            "severity",
+            "title",
+            "description",
+            "remediation",
+            "location",
+            "points_lost",
+        ]
+    )
+    for finding in audit.get("findings", []):
+        writer.writerow(
+            [
+                "core_growth",
+                finding.get("rule_id", ""),
+                finding.get("pillar", ""),
+                finding.get("severity", ""),
+                finding.get("title", ""),
+                finding.get("description", ""),
+                finding.get("remediation", ""),
+                finding.get("location", ""),
+                finding.get("points_lost", 0),
+            ]
+        )
+    perf = audit.get("performance_analysis") or {}
+    for pf in perf.get("findings", []):
+        writer.writerow(
+            [
+                "performance",
+                pf.get("id", ""),
+                "Performance Analysis",
+                pf.get("severity", ""),
+                pf.get("title", ""),
+                pf.get("evidence", ""),
+                pf.get("remediation", ""),
+                audit.get("target", ""),
+                0,
+            ]
+        )
+    sec = audit.get("security_diagnostics") or {}
+    for sf in sec.get("findings", []):
+        writer.writerow(
+            [
+                "security",
+                sf.get("id", ""),
+                "Security Diagnostics",
+                sf.get("severity", ""),
+                sf.get("title", ""),
+                sf.get("evidence", ""),
+                sf.get("remediation", ""),
+                audit.get("target", ""),
+                0,
+            ]
+        )
+    return buf.getvalue()
+
+
 def evaluate_profile(
     profile: ProjectProfile,
     *,
@@ -1601,6 +1954,9 @@ def evaluate_profile(
         "broken_routes_count": len(profile.broken_routes),
     }
 
+    performance_analysis = analyze_performance(profile)
+    security_diagnostics = analyze_security(profile)
+
     return {
         "tool": "growthpilot",
         "version": VERSION,
@@ -1611,6 +1967,8 @@ def evaluate_profile(
         "severity_counts": severity_counts,
         "suppressed_rules": sorted(suppressed),
         "ai_bot_xray": ai_bot_xray,
+        "performance_analysis": performance_analysis,
+        "security_diagnostics": security_diagnostics,
         "profile": dataclasses.asdict(profile),
         "pillars": pillars_list,
         "findings": [dataclasses.asdict(f) for f in findings],
@@ -3985,13 +4343,17 @@ def _create_live_server(
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
 
-        def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+        def _send_json(self, status: int, payload: dict[str, Any], extra_headers: dict[str, str] | None = None) -> None:
             body = json.dumps(payload).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+            if extra_headers:
+                for hk, hv in extra_headers.items():
+                    self.send_header(hk, hv)
             self.end_headers()
             self.wfile.write(body)
 
@@ -4064,7 +4426,11 @@ def _create_live_server(
         def do_POST(self) -> None:  # noqa: N802
             client_ip = str(self.client_address[0]) if self.client_address else "unknown"
             if not state.check_rate_limit(client_ip):
-                self._send_json(429, {"error": "Rate limit exceeded (max 30 requests per minute per IP)"})
+                self._send_json(
+                    429,
+                    {"error": "Rate limit exceeded (max 30 requests per minute per IP)"},
+                    extra_headers={"Retry-After": "60"},
+                )
                 return
 
             path = urllib.parse.urlparse(self.path).path
@@ -4126,6 +4492,8 @@ def _create_live_server(
                     payload: dict[str, Any] = dict(audit)
                     payload["geo_pack"] = geo_pack
                     payload["source"] = "local-python-engine"
+                    if bool(body.get("include_csv", False)):
+                        payload["csv_report"] = render_csv_report(audit)
                     if include_html:
                         launch_md = generate_launch_kit(prof)
                         pseo_md = generate_programmatic_seo(prof)
@@ -4190,6 +4558,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--allow-private-net", action="store_true", help="Allow scanning localhost or RFC1918 private IPs (disables SSRF guard)")
     p.add_argument("--output-dir", type=Path, default=Path("growthpilot-out"), help="Output directory (default: ./growthpilot-out)")
     p.add_argument("--sarif", type=Path, default=None, help="Write SARIF 2.1.0 report to the given file path")
+    p.add_argument("--csv", type=Path, default=None, help="Write RFC 4180 CSV findings report to the given file path")
     p.add_argument("--json", action="store_true", help="Print full JSON audit & generated pack summary to stdout")
     p.add_argument("--min-score", type=int, default=None, help="Fail with exit code 1 if score is below threshold (0-100)")
     p.add_argument(
@@ -4211,8 +4580,8 @@ def _open_in_browser(html_path: Path) -> None:
             subprocess.run(["open", str(html_path.resolve())], check=False, timeout=5)
             return
         webbrowser.open(uri)
-    except Exception:
-        pass
+    except (OSError, subprocess.SubprocessError) as err:
+        print(f"growthpilot: unable to open browser automatically ({err})", file=sys.stderr)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -4343,6 +4712,12 @@ def main(argv: list[str] | None = None) -> int:
     (out_dir / "manifest.webmanifest").write_text(geo_pack["manifest.webmanifest"], encoding="utf-8")
     (out_dir / "HEAD_TAGS.html").write_text(geo_pack["HEAD_TAGS.html"], encoding="utf-8")
     json_path.write_text(json.dumps(audit, indent=2), encoding="utf-8")
+    (out_dir / "growth-findings.csv").write_text(render_csv_report(audit), encoding="utf-8")
+
+    if args.csv is not None:
+        csv_path = args.csv.resolve()
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
+        csv_path.write_text(render_csv_report(audit), encoding="utf-8")
 
     if args.sarif is not None:
         sarif_path = args.sarif.resolve()

@@ -1,299 +1,111 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GrowthPilot — 18 Deterministic Rules &amp; Rubric</title>
-    <meta
-      name="description"
-      content="Inspect all 18 deterministic GrowthPilot rules (MKT001–MKT018) across 6 weighted pillars: Technical SEO, GEO &amp; AI Search, Schema, Social, CRO &amp; Launch."
-    />
-    <meta name="robots" content="index, follow" />
-    <meta name="theme-color" content="#fffdf2" />
-    <link rel="canonical" href="https://codesphere-u.github.io/growthpilot/rules.html" />
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1.5.0" />
-    <link rel="manifest" href="./manifest.webmanifest" />
-
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://codesphere-u.github.io/growthpilot/rules.html" />
-    <meta property="og:title" content="GrowthPilot — 18 Deterministic Rules &amp; Rubric" />
-    <meta
-      property="og:description"
-      content="Filter and inspect every rule in GrowthPilot's 100-point rubric plus frequently asked technical questions."
-    />
-    <meta property="og:image" content="https://codesphere-u.github.io/growthpilot/og-image.svg" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="GrowthPilot — 18 Deterministic Rules &amp; Rubric" />
-    <meta
-      name="twitter:description"
-      content="Transparent 100-point grading specification (MKT001 through MKT018) with severity levels and pass criteria."
-    />
-    <meta name="twitter:image" content="https://codesphere-u.github.io/growthpilot/og-image.svg" />
-
-    <style>
-      [hidden] { display: none !important; }
-      .page-col-docs { width: min(940px, 100% - 2rem); margin-inline: auto; }
-      .brand-wordmark-svg { height: 36px; width: 190px; display: block; }
-      .docs-layout { display: flex; align-items: flex-start; gap: 2.75rem; width: 100%; min-width: 0; }
-      .docs-sidebar { flex: 0 0 196px; width: 196px; position: sticky; top: 2rem; }
-      .docs-mobile-nav { display: none; }
-    </style>
-    <link rel="stylesheet" href="./styles.css?v=1.5.2" />
-  </head>
-  <body>
-    <div class="page-col page-col-docs">
-      <header class="site-header">
-        <a class="brand-link" href="./" aria-label="GrowthPilot home">
-          <svg class="brand-wordmark-svg" width="180" height="34" viewBox="0 0 212 40" fill="none" role="img" aria-label="growthpilot">
-            <rect x="2" y="5" width="28" height="28" rx="8" fill="#0f1d17" />
-            <circle cx="16" cy="19" r="7.5" fill="none" stroke="#34d399" stroke-width="2" />
-            <path d="M16 13.5L19.4 22.5L16 20.4L12.6 22.5L16 13.5Z" fill="#34d399" />
-            <text x="39" y="27" font-family="'Instrument Sans', -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" font-weight="700" letter-spacing="-0.8" fill="currentColor">growthpilot</text>
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>18 Deterministic Rules — GrowthPilot Reference</title>
+  <meta name="description" content="Complete reference of GrowthPilot's 18 deterministic audit rules (MKT001-MKT018) plus Performance Analysis (PERF001-PERF005) and Security Diagnostics (SEC001-SEC008).">
+  <link rel="canonical" href="https://codesphere-u.github.io/growthpilot/rules.html">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="18 Deterministic Rules — GrowthPilot Reference">
+  <meta property="og:description" content="Transparent point weights, severities, and remediation criteria for every GrowthPilot rule.">
+  <meta property="og:image" content="https://codesphere-u.github.io/growthpilot/og-image.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css?v=2.0.0">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 64 64" fill="none">
+            <path d="M14 44 L24 18 L38 12 L52 22 L42 30 L48 42 L34 50 L20 40 Z" stroke="#c4d4cd" stroke-width="3" fill="#080c0b"/>
+            <path d="M24 18 L36 28 L52 22" stroke="#10b981" stroke-width="3"/>
+            <circle cx="38" cy="22" r="4" fill="#39ff88"/>
           </svg>
-        </a>
-
-        <nav class="header-nav" aria-label="Primary navigation">
-          <a href="./studio.html">studio</a>
-          <a href="./proof.html">proof</a>
-          <a href="./docs.html">docs</a>
-          <a class="active" href="./rules.html" aria-current="page">rules</a>
-          <button type="button" class="theme-toggle-btn" id="site-theme-toggle" aria-label="Toggle color theme">Dark</button>
-          <a
-            class="icon-link"
-            href="https://github.com/codesphere-u/growthpilot"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="GrowthPilot on GitHub"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path
-                d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
-              />
-            </svg>
-          </a>
-          <a
-            class="nav-pill"
-            href="https://github.com/codesphere-u/growthpilot/releases"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            v1.5.0
-          </a>
-        </nav>
-      </header>
-
-      <main>
-        <div class="docs-mobile-nav" aria-label="Rule pillars filter mobile">
-          <button type="button" class="docs-mobile-chip active" data-pillarfilter="all">All (18)</button>
-          <button type="button" class="docs-mobile-chip" data-pillarfilter="Technical SEO">SEO</button>
-          <button type="button" class="docs-mobile-chip" data-pillarfilter="GEO & AI Search">GEO</button>
-          <button type="button" class="docs-mobile-chip" data-pillarfilter="Structured Data">Schema</button>
-          <button type="button" class="docs-mobile-chip" data-pillarfilter="Social & Viral Graph">Social</button>
-          <button type="button" class="docs-mobile-chip" data-pillarfilter="CRO & Copy Clarity">CRO</button>
-          <button type="button" class="docs-mobile-chip" data-pillarfilter="Launch & Growth">Launch</button>
-        </div>
-
-        <div class="docs-layout">
-          <aside class="docs-sidebar" aria-label="Rule categories">
-            <nav>
-              <ul class="docs-rail">
-                <li class="doc-nav-item">
-                  <button type="button" class="doc-nav-link active" data-pillarfilter="all">All 18 Rules</button>
-                </li>
-                <li class="doc-nav-item">
-                  <button type="button" class="doc-nav-link" data-pillarfilter="Technical SEO">Technical SEO (20 pts)</button>
-                </li>
-                <li class="doc-nav-item">
-                  <button type="button" class="doc-nav-link" data-pillarfilter="GEO & AI Search">GEO &amp; AI Search (20 pts)</button>
-                </li>
-                <li class="doc-nav-item">
-                  <button type="button" class="doc-nav-link" data-pillarfilter="Structured Data">Structured Data (15 pts)</button>
-                </li>
-                <li class="doc-nav-item">
-                  <button type="button" class="doc-nav-link" data-pillarfilter="Social & Viral Graph">Social &amp; Viral (15 pts)</button>
-                </li>
-                <li class="doc-nav-item">
-                  <button type="button" class="doc-nav-link" data-pillarfilter="CRO & Copy Clarity">CRO &amp; Copy (15 pts)</button>
-                </li>
-                <li class="doc-nav-item">
-                  <button type="button" class="doc-nav-link" data-pillarfilter="Launch & Growth">Launch &amp; Growth (15 pts)</button>
-                </li>
-                <li class="doc-nav-item">
-                  <a class="doc-nav-link" href="#scoring">Scoring Formula</a>
-                </li>
-                <li class="doc-nav-item">
-                  <a class="doc-nav-link" href="#faq">Technical FAQ</a>
-                </li>
-              </ul>
-            </nav>
-          </aside>
-
-          <article class="doc-content">
-            <h1 id="rules-page-title">18 Deterministic Rules</h1>
-            <p>
-              Every site starts at 100 points across 6 transparent pillars. Select a pillar on the left rail or search by keyword below to inspect individual checks, weights, and severity tiers.
-            </p>
-
-            <section id="rules" aria-labelledby="rubric-table-title">
-              <h2 id="rubric-table-title">Rule Explorer</h2>
-              <div class="rules-filter">
-                <input
-                  id="rubric-search"
-                  class="input"
-                  type="search"
-                  placeholder="Search rule ID or check (e.g. MKT006, llms, schema)..."
-                  aria-label="Filter rubric rules"
-                />
-                <select id="rubric-pillar" class="select" aria-label="Filter by pillar">
-                  <option value="all">All 6 pillars (18 rules)</option>
-                  <option value="Technical SEO">Technical SEO (20 pts)</option>
-                  <option value="GEO & AI Search">GEO &amp; AI Search (20 pts)</option>
-                  <option value="Structured Data">Structured Data (15 pts)</option>
-                  <option value="Social & Viral Graph">Social &amp; Viral Graph (15 pts)</option>
-                  <option value="CRO & Copy Clarity">CRO &amp; Copy Clarity (15 pts)</option>
-                  <option value="Launch & Growth">Launch &amp; Growth (15 pts)</option>
-                </select>
-              </div>
-
-              <div class="doc-table-wrap">
-                <table class="doc-table">
-                  <thead>
-                    <tr>
-                      <th>Rule</th>
-                      <th>Pillar</th>
-                      <th>Check</th>
-                      <th>Severity</th>
-                    </tr>
-                  </thead>
-                  <tbody id="rubric-tbody"></tbody>
-                </table>
-              </div>
-            </section>
-
-            <section id="scoring" aria-labelledby="scoring-title">
-              <h2 id="scoring-title">Scoring Formula</h2>
-              <p>
-                Each failed rule deducts its exact weight from the pillar total and ranks remediations by highest points recovered first.
-              </p>
-
-              <div class="doc-table-wrap">
-                <table class="doc-table">
-                  <thead>
-                    <tr>
-                      <th>Pillar</th>
-                      <th>Rules Covered</th>
-                      <th>Max Points</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td><strong>Technical SEO</strong></td>
-                      <td><code>MKT001 – MKT005</code></td>
-                      <td>20 pts</td>
-                    </tr>
-                    <tr>
-                      <td><strong>GEO &amp; AI Search</strong></td>
-                      <td><code>MKT006 – MKT009</code></td>
-                      <td>20 pts</td>
-                    </tr>
-                    <tr>
-                      <td><strong>Structured Data</strong></td>
-                      <td><code>MKT010 – MKT011</code></td>
-                      <td>15 pts</td>
-                    </tr>
-                    <tr>
-                      <td><strong>Social &amp; Viral Graph</strong></td>
-                      <td><code>MKT012 – MKT013</code></td>
-                      <td>15 pts</td>
-                    </tr>
-                    <tr>
-                      <td><strong>CRO &amp; Copy Clarity</strong></td>
-                      <td><code>MKT014 – MKT016</code></td>
-                      <td>15 pts</td>
-                    </tr>
-                    <tr>
-                      <td><strong>Launch &amp; Growth</strong></td>
-                      <td><code>MKT017 – MKT018</code></td>
-                      <td>15 pts</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            <section id="faq" aria-labelledby="rules-faq-title">
-              <h2 id="rules-faq-title">Technical FAQ</h2>
-              <div class="faq-stack">
-                <details class="faq-item" open>
-                  <summary>How is the 0–100 score computed across pillars?</summary>
-                  <p>
-                    Every site starts at 100 points across the 6 pillars. Each failed rule subtracts its exact point weight from its pillar score and appears in findings sorted by highest score recovery first.
-                  </p>
-                </details>
-
-                <details class="faq-item">
-                  <summary>Can I run GrowthPilot against live deployed websites?</summary>
-                  <p>
-                    Yes. Pass any public URL (including subpath GitHub Pages or root domains) and GrowthPilot inspects HTML metadata, JSON-LD entities, <code>robots.txt</code>, <code>sitemap.xml</code>, <code>llms.txt</code>, <code>llms-full.txt</code>, and up to 7 internal routes.
-                  </p>
-                </details>
-
-                <details class="faq-item">
-                  <summary>Why does GrowthPilot inspect Next.js JS chunks on live URLs?</summary>
-                  <p>
-                    Client-only accordion components often keep FAQ answers out of initial server-rendered HTML, making them invisible to search and AI crawlers. GrowthPilot extracts FAQ strings from JS chunks and warns if answers are missing in SSR HTML.
-                  </p>
-                </details>
-
-                <details class="faq-item">
-                  <summary>Does GrowthPilot ever overwrite existing site files when using --fix?</summary>
-                  <p>
-                    Never. Every scaffolding step strictly skips pre-existing files and avoids writing static <code>robots.txt</code> or <code>sitemap.xml</code> when dynamic framework generators (such as <code>app/robots.ts</code> or <code>app/sitemap.ts</code>) already exist.
-                  </p>
-                </details>
-
-                <details class="faq-item">
-                  <summary>Which privacy-friendly analytics hooks satisfy MKT018?</summary>
-                  <p>
-                    Plausible, Umami, PostHog, Fathom, Google Analytics, Vercel Analytics, and Microsoft Clarity are detected automatically so teams can track funnel attribution cleanly.
-                  </p>
-                </details>
-              </div>
-            </section>
-
-            <nav class="doc-pagination" aria-label="Cross-page navigation">
-              <a class="page-step-btn prev" href="./docs.html">
-                <small>Previous</small>
-                <strong>← Documentation</strong>
-              </a>
-              <a class="page-step-btn next" href="./studio.html">
-                <small>Next</small>
-                <strong>Interactive Studio →</strong>
-              </a>
-            </nav>
-          </article>
-        </div>
-      </main>
-
-      <footer class="site-footer">
-        <div class="footer-links">
-          <a href="./">home</a>
-          <span>·</span>
-          <a href="./studio.html">studio</a>
-          <span>·</span>
-          <a href="./proof.html">proof</a>
-          <span>·</span>
-          <a href="./docs.html">docs</a>
-          <span>·</span>
-          <a href="./rules.html">rules</a>
-          <span>·</span>
-          <a href="https://github.com/codesphere-u/growthpilot" target="_blank" rel="noopener noreferrer">github</a>
-        </div>
-        <div>MIT Licensed · Transparent 18-rule specification · v1.5.0</div>
-      </footer>
+        </span>
+        <span>GrowthPilot</span>
+        <span class="brand-sub">v2.0</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary navigation">
+        <a href="./">Command Center</a>
+        <a href="./studio.html">Live Studio</a>
+        <a href="./rules.html" aria-current="page">18 Rules</a>
+        <a href="./docs.html">Docs &amp; MCP</a>
+        <a href="./proof.html">About &amp; Proof</a>
+      </nav>
+      <div class="header-actions">
+        <a class="icon-btn" href="https://github.com/codesphere-u/growthpilot" target="_blank" rel="noopener">GitHub</a>
+        <button id="site-theme-toggle" class="icon-btn" type="button">LIGHT</button>
+      </div>
     </div>
+  </header>
 
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="./app.js?v=1.5.2" defer></script>
-  </body>
+  <main>
+    <section class="page-hero">
+      <div class="wrap">
+        <h1>Deterministic Rules Reference</h1>
+        <p>Every GrowthPilot score is computed from 18 core rules (100 points across 6 pillars) alongside modular Performance Analysis and Security Hygiene Diagnostics.</p>
+      </div>
+    </section>
+
+    <section class="page-body">
+      <div class="wrap" style="display:flex;flex-direction:column;gap:20px;">
+        <div class="card">
+          <h2 class="card-title" style="margin-bottom:12px;">Core Growth Rules (MKT001 – MKT018)</h2>
+          <table class="data-table">
+            <thead>
+              <tr><th>Rule ID</th><th>Pillar</th><th>Severity</th><th>Weight</th><th>Check</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="mono">MKT001</td><td>Technical SEO</td><td><span class="badge badge-high">High</span></td><td class="mono">7 pts</td><td>Page &lt;title&gt; present and concise</td></tr>
+              <tr><td class="mono">MKT002</td><td>Technical SEO</td><td><span class="badge badge-high">High</span></td><td class="mono">6 pts</td><td>Meta description present (50–165 chars)</td></tr>
+              <tr><td class="mono">MKT003</td><td>Technical SEO</td><td><span class="badge badge-medium">Medium</span></td><td class="mono">3 pts</td><td>Canonical URL declaration</td></tr>
+              <tr><td class="mono">MKT004</td><td>Technical SEO</td><td><span class="badge badge-medium">Medium</span></td><td class="mono">2 pts</td><td>Valid sitemap.xml</td></tr>
+              <tr><td class="mono">MKT005</td><td>Technical SEO</td><td><span class="badge badge-low">Low</span></td><td class="mono">2 pts</td><td>Primary &lt;h1&gt; and non-empty image alt attributes</td></tr>
+              <tr><td class="mono">MKT006</td><td>GEO &amp; AI Search</td><td><span class="badge badge-critical">Critical</span></td><td class="mono">10 pts</td><td>/llms.txt AI discovery manifest</td></tr>
+              <tr><td class="mono">MKT007</td><td>GEO &amp; AI Search</td><td><span class="badge badge-high">High</span></td><td class="mono">6 pts</td><td>/llms-full.txt deep AI context corpus</td></tr>
+              <tr><td class="mono">MKT008</td><td>GEO &amp; AI Search</td><td><span class="badge badge-high">High</span></td><td class="mono">5 pts</td><td>robots.txt allowing AI search crawlers</td></tr>
+              <tr><td class="mono">MKT009</td><td>GEO &amp; AI Search</td><td><span class="badge badge-medium">Medium</span></td><td class="mono">4 pts</td><td>Structured citability density (tables, metrics, FAQs)</td></tr>
+              <tr><td class="mono">MKT010</td><td>Schema &amp; Structured Data</td><td><span class="badge badge-high">High</span></td><td class="mono">11 pts</td><td>Schema.org JSON-LD entity graph</td></tr>
+              <tr><td class="mono">MKT011</td><td>Schema &amp; Structured Data</td><td><span class="badge badge-low">Low</span></td><td class="mono">4 pts</td><td>Web app manifest linked</td></tr>
+              <tr><td class="mono">MKT012</td><td>Social &amp; OpenGraph</td><td><span class="badge badge-medium">Medium</span></td><td class="mono">6 pts</td><td>OpenGraph og:title and og:image</td></tr>
+              <tr><td class="mono">MKT013</td><td>Social &amp; OpenGraph</td><td><span class="badge badge-low">Low</span></td><td class="mono">4 pts</td><td>Twitter/X summary card metadata</td></tr>
+              <tr><td class="mono">MKT014</td><td>CRO &amp; Copywriting</td><td><span class="badge badge-high">High</span></td><td class="mono">8 pts</td><td>Clear primary call-to-action</td></tr>
+              <tr><td class="mono">MKT015</td><td>CRO &amp; Copywriting</td><td><span class="badge badge-medium">Medium</span></td><td class="mono">6 pts</td><td>Zero generic AI-slop hype buzzwords</td></tr>
+              <tr><td class="mono">MKT016</td><td>CRO &amp; Copywriting</td><td><span class="badge badge-medium">Medium</span></td><td class="mono">6 pts</td><td>Verifiable proof signals</td></tr>
+              <tr><td class="mono">MKT017</td><td>Launch &amp; Growth Infra</td><td><span class="badge badge-medium">Medium</span></td><td class="mono">6 pts</td><td>Launch &amp; programmatic SEO assets</td></tr>
+              <tr><td class="mono">MKT018</td><td>Launch &amp; Growth Infra</td><td><span class="badge badge-low">Low</span></td><td class="mono">4 pts</td><td>Privacy-friendly or product analytics</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="split-2">
+          <div class="card">
+            <h2 class="card-title" style="margin-bottom:10px;">Performance Diagnostics (PERF001–PERF005)</h2>
+            <p class="card-sub">Measures real response latency (ms), HTML payload weight (KB), synchronous render-blocking scripts in <code>&lt;head&gt;</code>, total script count, and <code>Cache-Control</code> header presence.</p>
+          </div>
+          <div class="card">
+            <h2 class="card-title" style="margin-bottom:10px;">Security Hygiene (SEC001–SEC008)</h2>
+            <p class="card-sub">Evaluates HTTPS enforcement, mixed-content <code>http://</code> references, HSTS, Content-Security-Policy, <code>X-Content-Type-Options</code>, <code>X-Frame-Options</code>, <code>Referrer-Policy</code>, and <code>Permissions-Policy</code>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-bottom" style="margin-top:0;border-top:0;padding-top:0;">
+      <span>© 2026 Codesphere Innovations • MIT License</span>
+      <a href="./">Open 18-Module Command Center</a>
+    </div>
+  </footer>
+
+  <script src="./app.js?v=2.0.0" defer></script>
+</body>
 </html>
