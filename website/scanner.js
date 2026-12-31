@@ -164,38 +164,125 @@
     }
   }
 
-  async function fetchTextBrowser(url, isSameOrigin) {
+  async function fetchTextBrowser(url, opts = {}) {
     const started = performance.now();
-    if (isSameOrigin) {
-      try {
-        const res = await fetchWithTimeout(url, {}, 7000);
-        if (res.ok) {
-          return { ok: true, status: res.status, text: await res.text(), latencyMs: Math.round(performance.now() - started) };
-        }
-        return { ok: false, status: res.status, text: "", latencyMs: Math.round(performance.now() - started) };
-      } catch {
-        // fall through to public CORS relays
+    // 1. Always try direct browser fetch first (instant for same-origin and CORS-enabled sites like funagigs.com)
+    try {
+      const res = await fetchWithTimeout(url, { mode: "cors" }, opts.directTimeoutMs || 5500);
+      const latencyMs = Math.round(performance.now() - started);
+      if (res.ok) {
+        return { ok: true, status: res.status, text: await res.text(), latencyMs, mode: "direct" };
       }
+      // Server responded with valid CORS headers (e.g. 404 on /llms.txt) — no need to hit relays
+      return { ok: false, status: res.status, text: "", latencyMs, mode: "direct" };
+    } catch {
+      // Blocked by target CORS policy or network error — fall through to relays
     }
 
-    const relays = [
-      `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
-      `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`,
-      `https://corsproxy.io/?url=${encodeURIComponent(url)}`,
+    if (opts.skipRelays) {
+      return { ok: false, status: 0, text: "", latencyMs: Math.round(performance.now() - started), mode: "none" };
+    }
+
+    const relayTimeout = opts.relayTimeoutMs || 6000;
+    const relayAttempts = [
+      async () => {
+        const res = await fetchWithTimeout(`https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`, {}, relayTimeout);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        if (!text) throw new Error("empty");
+        return text;
+      },
+      async () => {
+        const res = await fetchWithTimeout(`https://api.allorigins.win/get?url=${encodeURIComponent(url)}`, {}, relayTimeout);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const payload = await res.json();
+        const text = payload && typeof payload.contents === "string" ? payload.contents : "";
+        if (!text) throw new Error("empty");
+        return text;
+      },
+      async () => {
+        const res = await fetchWithTimeout(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`, {}, relayTimeout);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        if (!text) throw new Error("empty");
+        return text;
+      },
     ];
 
-    for (const relay of relays) {
-      try {
-        const res = await fetchWithTimeout(relay, {}, 9000);
-        if (res.ok) {
-          const text = await res.text();
-          return { ok: true, status: 200, text, latencyMs: Math.round(performance.now() - started) };
+    try {
+      const text = await Promise.any(relayAttempts.map((fn) => fn()));
+      return { ok: true, status: 200, text, latencyMs: Math.round(performance.now() - started), mode: "relay" };
+    } catch {
+      return { ok: false, status: 0, text: "", latencyMs: Math.round(performance.now() - started), mode: "none" };
+    }
+  }
+
+  async function fetchMicrolinkFallback(targetUrl) {
+    const started = performance.now();
+    try {
+      const res = await fetchWithTimeout(
+        `https://api.microlink.io/?url=${encodeURIComponent(targetUrl)}`,
+        { mode: "cors" },
+        7500
+      );
+      if (!res.ok) return null;
+      const payload = await res.json();
+      if (!payload || payload.status !== "success" || !payload.data) return null;
+      const d = payload.data;
+      const title = d.title || "";
+      const desc = d.description || "";
+      const canonical = d.url || targetUrl;
+      const ogImg = (d.image && d.image.url) || (d.logo && d.logo.url) || "";
+      const html = [
+        "<!doctype html><html><head>",
+        title ? `<title>${esc(title)}</title>` : "",
+        desc ? `<meta name="description" content="${esc(desc)}" />` : "",
+        canonical ? `<link rel="canonical" href="${esc(canonical)}" />` : "",
+        title || ogImg ? `<meta property="og:title" content="${esc(title)}" />` : "",
+        ogImg ? `<meta property="og:image" content="${esc(ogImg)}" />` : "",
+        ogImg ? `<meta name="twitter:card" content="summary_large_image" />` : "",
+        "</head><body>",
+        title ? `<h1>${esc(title)}</h1>` : "",
+        desc ? `<p>${esc(desc)}</p>` : "",
+        "</body></html>",
+      ].join("");
+      return {
+        html,
+        latencyMs: Math.round(performance.now() - started),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function parseAllowedAiBots(robotsTxt) {
+    if (!robotsTxt) return [];
+    const allowed = new Set();
+    const groups = String(robotsTxt).split(/\r?\n\s*\r?\n/);
+    for (const block of groups) {
+      const lines = block
+        .split(/\r?\n/)
+        .map((l) => l.replace(/#.*$/, "").trim())
+        .filter(Boolean);
+      const agents = [];
+      let hasAllowRoot = false;
+      let hasDisallowRoot = false;
+      for (const line of lines) {
+        const ua = line.match(/^user-agent:\s*(.+)$/i);
+        if (ua) {
+          agents.push(ua[1].trim().toLowerCase());
+          continue;
         }
-      } catch {
-        // try next relay
+        if (/^allow:\s*\/\s*$/i.test(line)) hasAllowRoot = true;
+        if (/^disallow:\s*\/\s*$/i.test(line)) hasDisallowRoot = true;
+      }
+      if (hasAllowRoot && !hasDisallowRoot) {
+        for (const bot of AI_BOTS) {
+          if (agents.includes(bot.toLowerCase())) allowed.add(bot);
+        }
       }
     }
-    return { ok: false, status: 0, text: "", latencyMs: Math.round(performance.now() - started) };
+    return AI_BOTS.filter((b) => allowed.has(b));
   }
 
   function buildGeoPackFromSignals(name, siteUrl, desc, routes) {
@@ -292,11 +379,7 @@
       (llmsTxt ? 1 : 0);
     const hasAnalytics = ANALYTICS_RE.test(htmlText);
 
-    const allowedBots = AI_BOTS.filter((bot) => {
-      if (!robotsTxt) return false;
-      const re = new RegExp(`User-agent:\\s*${bot}[\\s\\S]{0,120}?Allow:\\s*/`, "i");
-      return re.test(robotsTxt);
-    });
+    const allowedBots = parseAllowedAiBots(robotsTxt);
     const hasAiCrawlerRules = allowedBots.length > 0;
 
     const routes = ["/"];
@@ -387,17 +470,29 @@
 
   async function scanInBrowser(targetUrl) {
     const parsed = new URL(targetUrl);
-    const sameOrigin = parsed.origin === window.location.origin;
     const subpathBase = parsed.pathname.endsWith("/")
       ? `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`
       : parsed.origin;
 
     setPipelineState("html", "active");
-    const htmlRes = await fetchTextBrowser(targetUrl, sameOrigin);
-    if (!htmlRes.ok || !htmlRes.text) {
-      throw new Error(
-        "This website blocks browser CORS relays. Use Paste HTML above or click Deep Crawl on GitHub Actions to run the full Python scanner."
-      );
+    const htmlRes = await fetchTextBrowser(targetUrl);
+    let htmlText = htmlRes.ok ? htmlRes.text : "";
+    let latencyMs = htmlRes.latencyMs;
+    let scanSource = htmlRes.mode === "direct" ? "browser-direct" : "browser-live-scan";
+    let usedMetadataFallback = false;
+
+    if (!htmlText) {
+      const ml = await fetchMicrolinkFallback(targetUrl);
+      if (ml && ml.html) {
+        htmlText = ml.html;
+        latencyMs = ml.latencyMs;
+        scanSource = "microlink-metadata";
+        usedMetadataFallback = true;
+      } else {
+        throw new Error(
+          "Could not fetch this site from the browser due to strict CORS rules. Click Paste HTML above or Deep Crawl on GitHub Actions for a full scan."
+        );
+      }
     }
     setPipelineState("html", "done");
 
@@ -407,7 +502,11 @@
 
     async function probeFirst(file) {
       for (const candidate of probePaths(file)) {
-        const res = await fetchTextBrowser(candidate, candidate.startsWith(window.location.origin));
+        const res = await fetchTextBrowser(candidate, {
+          skipRelays: usedMetadataFallback || htmlRes.mode === "direct",
+          directTimeoutMs: 4500,
+          relayTimeoutMs: 4500,
+        });
         if (res.ok && res.text && !/<!doctype html|<html/i.test(res.text.slice(0, 220))) {
           return res.text;
         }
@@ -426,13 +525,13 @@
     setPipelineState("schema", "active");
     setPipelineState("schema", "done");
     setPipelineState("score", "active");
-    const result = scoreHtmlContent(htmlRes.text, targetUrl, {
+    const result = scoreHtmlContent(htmlText, targetUrl, {
       robotsTxt,
       llmsTxt,
       llmsFullTxt,
       sitemapXml,
-      latencyMs: htmlRes.latencyMs,
-      source: sameOrigin ? "browser-direct" : "browser-live-scan",
+      latencyMs,
+      source: scanSource,
     });
     setPipelineState("score", "done");
     return result;
@@ -547,6 +646,8 @@
         ? "Interactive Sample (Check fixes below)"
         : data.source === "pasted-html"
         ? "Instant HTML Audit (Zero Network)"
+        : data.source === "microlink-metadata"
+        ? "Live Metadata Scan (Strict CORS)"
         : data.source === "browser-direct"
         ? "Live Direct Scan"
         : data.source === "browser-live-scan"
