@@ -132,6 +132,7 @@
         endpoints.push(`${location.origin}/api/audit`);
       }
     }
+    endpoints.push("https://growthpilot-edge-scanner.funagigs.workers.dev/");
     for (const ep of endpoints) {
       try {
         const res = await fetchWithTimeout(
