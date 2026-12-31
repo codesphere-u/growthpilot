@@ -16,7 +16,7 @@
     <meta name="robots" content="index, follow" />
     <meta name="theme-color" content="#f6f7f5" />
     <link rel="canonical" href="https://codesphere-u.github.io/growthpilot/" />
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1.5.1" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1.5.2" />
     <link rel="manifest" href="./manifest.webmanifest" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -47,7 +47,7 @@
     />
     <meta name="twitter:image" content="https://codesphere-u.github.io/growthpilot/og-image.svg" />
 
-    <link rel="stylesheet" href="./styles.css?v=1.5.1" />
+    <link rel="stylesheet" href="./styles.css?v=1.5.2" />
 
     <script type="application/ld+json">
       {
@@ -215,7 +215,8 @@
                 <button type="button" class="chip-btn" data-scan-sample="https://codesphere-u.github.io/growthpilot/">growthpilot</button>
                 <button type="button" class="chip-btn" data-scan-sample="https://funagigs.com/">funagigs.com</button>
                 <button type="button" class="chip-btn" data-scan-sample="https://example.com">example.com</button>
-                <button type="button" class="chip-btn chip-demo" id="load-interactive-demo">Interactive Demo (21 to 100)</button>
+                <button type="button" class="chip-btn chip-demo" id="load-interactive-demo">Interactive Demo (36 to 100)</button>
+                <button type="button" class="chip-btn" id="toggle-paste-html" aria-expanded="false" aria-controls="paste-html-box">Paste HTML</button>
               </div>
               <a
                 class="gh-actions-trigger"
@@ -227,6 +228,24 @@
               >
                 Deep Crawl on GitHub Actions
               </a>
+            </div>
+
+            <!-- Optional Paste Raw HTML Drawer (Zero-CORS fallback) -->
+            <div class="paste-html-box" id="paste-html-box" hidden>
+              <label class="field-lbl" for="paste-html-input">Paste page HTML (runs all 18 checks locally with zero network requests)</label>
+              <textarea
+                id="paste-html-input"
+                class="copy-textarea"
+                rows="5"
+                placeholder="&lt;!doctype html&gt;&lt;html&gt;&lt;head&gt;&lt;title&gt;My Product&lt;/title&gt;&lt;/head&gt;&lt;body&gt;&lt;h1&gt;Ship faster&lt;/h1&gt;&lt;/body&gt;&lt;/html&gt;"
+              ></textarea>
+              <div class="paste-html-actions">
+                <span class="muted-sm">Tip: Right-click any page &rarr; View Page Source &rarr; Copy &amp; Paste here.</span>
+                <div class="gen-actions">
+                  <button type="button" class="action-mini" id="paste-html-sample">Load Sample HTML</button>
+                  <button type="button" class="ls-submit" id="paste-html-run" style="padding:0.46rem 0.95rem;font-size:0.84rem;">Audit Pasted HTML</button>
+                </div>
+              </div>
             </div>
 
             <!-- Live Step Pipeline -->
@@ -396,7 +415,7 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="./app.js?v=1.5.1" defer></script>
-    <script src="./scanner.js?v=1.5.1" defer></script>
+    <script src="./app.js?v=1.5.2" defer></script>
+    <script src="./scanner.js?v=1.5.2" defer></script>
   </body>
 </html>

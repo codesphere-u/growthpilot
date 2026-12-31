@@ -181,6 +181,7 @@
     const relays = [
       `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
       `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`,
+      `https://corsproxy.io/?url=${encodeURIComponent(url)}`,
     ];
 
     for (const relay of relays) {
@@ -244,46 +245,17 @@
     pipe.querySelectorAll(".ls-step").forEach((el) => el.classList.remove("active", "done"));
   }
 
-  async function scanInBrowser(targetUrl) {
+  function scoreHtmlContent(htmlText, targetUrl, extra = {}) {
     const parsed = new URL(targetUrl);
-    const sameOrigin = parsed.origin === window.location.origin;
     const subpathBase = parsed.pathname.endsWith("/")
       ? `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`
       : parsed.origin;
+    const robotsTxt = extra.robotsTxt || "";
+    const llmsTxt = extra.llmsTxt || "";
+    const llmsFullTxt = extra.llmsFullTxt || "";
+    const sitemapXml = extra.sitemapXml || "";
 
-    setPipelineState("html", "active");
-    const htmlRes = await fetchTextBrowser(targetUrl, sameOrigin);
-    if (!htmlRes.ok || !htmlRes.text) {
-      throw new Error(
-        "This website blocks browser CORS relays. Click Deep Crawl on GitHub Actions above to run the full Python scanner with zero CORS restrictions."
-      );
-    }
-    setPipelineState("html", "done");
-
-    setPipelineState("geo", "active");
-    const probePaths = (file) =>
-      subpathBase !== parsed.origin ? [`${subpathBase}/${file}`, `${parsed.origin}/${file}`] : [`${parsed.origin}/${file}`];
-
-    async function probeFirst(file) {
-      for (const candidate of probePaths(file)) {
-        const res = await fetchTextBrowser(candidate, candidate.startsWith(window.location.origin));
-        if (res.ok && res.text && !/<!doctype html|<html/i.test(res.text.slice(0, 220))) {
-          return res.text;
-        }
-      }
-      return "";
-    }
-
-    const [robotsTxt, llmsTxt, llmsFullTxt, sitemapXml] = await Promise.all([
-      probeFirst("robots.txt"),
-      probeFirst("llms.txt"),
-      probeFirst("llms-full.txt"),
-      probeFirst("sitemap.xml"),
-    ]);
-    setPipelineState("geo", "done");
-
-    setPipelineState("schema", "active");
-    const doc = new DOMParser().parseFromString(htmlRes.text, "text/html");
+    const doc = new DOMParser().parseFromString(htmlText, "text/html");
     const title = (doc.querySelector("title")?.textContent || "").trim();
     const metaDesc = (doc.querySelector('meta[name="description"]')?.getAttribute("content") || "").trim();
     const canonical = (doc.querySelector('link[rel="canonical"]')?.getAttribute("href") || "").trim();
@@ -318,7 +290,7 @@
       (visibleText.match(/(?:\b\d+(?:\.\d+)?%|\b\d+x\b|\b\d+\s*(?:ms|seconds|minutes|rules|checks|files)\b)/gi) || []).length +
       (schemaTypes.includes("FAQPage") ? 2 : 0) +
       (llmsTxt ? 1 : 0);
-    const hasAnalytics = ANALYTICS_RE.test(htmlRes.text);
+    const hasAnalytics = ANALYTICS_RE.test(htmlText);
 
     const allowedBots = AI_BOTS.filter((bot) => {
       if (!robotsTxt) return false;
@@ -334,9 +306,7 @@
         routes.push(href);
       }
     });
-    setPipelineState("schema", "done");
 
-    setPipelineState("score", "active");
     const triggered = [];
     if (!title || title.length < 8) triggered.push("MKT001");
     if (!metaDesc || metaDesc.length < 50 || metaDesc.length > 165) triggered.push("MKT002");
@@ -384,10 +354,9 @@
 
     const brandName = (title.split(/[|—·-]/)[0] || parsed.hostname).trim();
     const descFallback = metaDesc || visibleText.slice(0, 155) || `${brandName} official website.`;
-    setPipelineState("score", "done");
 
     return {
-      source: sameOrigin ? "browser-direct" : "browser-live-scan",
+      source: extra.source || "browser-live-scan",
       target: targetUrl,
       score,
       grade: gradeFor(score),
@@ -397,8 +366,8 @@
         title_text: title || brandName,
         meta_desc_text: metaDesc,
         description: descFallback,
-        framework: "Live Website",
-        avg_latency_ms: htmlRes.latencyMs,
+        framework: extra.framework || "Live Website",
+        avg_latency_ms: extra.latencyMs || 0,
         routes,
         schema_types_found: schemaTypes,
       },
@@ -414,6 +383,59 @@
       findings,
       geo_pack: buildGeoPackFromSignals(brandName, subpathBase, descFallback, routes),
     };
+  }
+
+  async function scanInBrowser(targetUrl) {
+    const parsed = new URL(targetUrl);
+    const sameOrigin = parsed.origin === window.location.origin;
+    const subpathBase = parsed.pathname.endsWith("/")
+      ? `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`
+      : parsed.origin;
+
+    setPipelineState("html", "active");
+    const htmlRes = await fetchTextBrowser(targetUrl, sameOrigin);
+    if (!htmlRes.ok || !htmlRes.text) {
+      throw new Error(
+        "This website blocks browser CORS relays. Use Paste HTML above or click Deep Crawl on GitHub Actions to run the full Python scanner."
+      );
+    }
+    setPipelineState("html", "done");
+
+    setPipelineState("geo", "active");
+    const probePaths = (file) =>
+      subpathBase !== parsed.origin ? [`${subpathBase}/${file}`, `${parsed.origin}/${file}`] : [`${parsed.origin}/${file}`];
+
+    async function probeFirst(file) {
+      for (const candidate of probePaths(file)) {
+        const res = await fetchTextBrowser(candidate, candidate.startsWith(window.location.origin));
+        if (res.ok && res.text && !/<!doctype html|<html/i.test(res.text.slice(0, 220))) {
+          return res.text;
+        }
+      }
+      return "";
+    }
+
+    const [robotsTxt, llmsTxt, llmsFullTxt, sitemapXml] = await Promise.all([
+      probeFirst("robots.txt"),
+      probeFirst("llms.txt"),
+      probeFirst("llms-full.txt"),
+      probeFirst("sitemap.xml"),
+    ]);
+    setPipelineState("geo", "done");
+
+    setPipelineState("schema", "active");
+    setPipelineState("schema", "done");
+    setPipelineState("score", "active");
+    const result = scoreHtmlContent(htmlRes.text, targetUrl, {
+      robotsTxt,
+      llmsTxt,
+      llmsFullTxt,
+      sitemapXml,
+      latencyMs: htmlRes.latencyMs,
+      source: sameOrigin ? "browser-direct" : "browser-live-scan",
+    });
+    setPipelineState("score", "done");
+    return result;
   }
 
   function buildDemoAuditData() {
@@ -523,6 +545,8 @@
     const sourceBadge =
       data.source === "interactive-demo"
         ? "Interactive Sample (Check fixes below)"
+        : data.source === "pasted-html"
+        ? "Instant HTML Audit (Zero Network)"
         : data.source === "browser-direct"
         ? "Live Direct Scan"
         : data.source === "browser-live-scan"
@@ -583,7 +607,7 @@
       <div class="ls-result-shell">
         <div class="ls-overview-grid">
           <div class="ls-score-block">
-            <div class="ls-gauge-wrap">
+            <div class="ls-gauge-box">
               <svg viewBox="0 0 108 108" width="108" height="108" role="img" aria-label="Score ${score} out of 100">
                 <circle cx="54" cy="54" r="46" fill="none" stroke="var(--rule)" stroke-width="9" />
                 <circle id="ls-gauge-arc" cx="54" cy="54" r="46" fill="none" stroke="${tone}" stroke-width="9"
@@ -829,7 +853,14 @@
         ? `<span class="muted-sm">Flagged buzzwords:</span> ` + foundSlop.map((w) => `<span class="slop-hit">${esc(w)}</span>`).join("")
         : `<span class="slop-clean">Zero AI-slop buzzwords detected.</span>`;
 
-      rewriteEl.textContent = `Ship measurable results in under 60 seconds: replace manual setup with 1 deterministic command, verify 100% locally, and start free today.`;
+      const cleaned = foundSlop.reduce(
+        (acc, w) => acc.replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi"), ""),
+        text
+      ).replace(/\s{2,}/g, " ").replace(/\s+([.,!?])/g, "$1").trim();
+      const baseSentence = cleaned.length >= 16 ? cleaned.replace(/[.!?]+$/, "") : "Replace manual setup with 1 deterministic workflow";
+      const proofSuffix = hasNum ? "" : " in under 60 seconds with 0 extra config";
+      const ctaSuffix = hasCta ? "." : ". Start free today.";
+      rewriteEl.textContent = `${baseSentence}${proofSuffix}${ctaSuffix}`;
     };
 
     input.addEventListener("input", evaluate);
@@ -931,32 +962,6 @@
     renderList("all");
   }
 
-  function initThemeToggle() {
-    const btn = document.getElementById("site-theme-toggle");
-    if (!btn) return;
-    const apply = (theme) => {
-      document.documentElement.setAttribute("data-theme", theme);
-      btn.textContent = theme === "dark" ? "Light" : "Dark";
-      try {
-        localStorage.setItem("gp-theme", theme);
-      } catch {
-        // ignore
-      }
-    };
-    let initial = "light";
-    try {
-      const saved = localStorage.getItem("gp-theme");
-      if (saved === "dark" || saved === "light") initial = saved;
-    } catch {
-      // ignore
-    }
-    apply(initial);
-    btn.addEventListener("click", () => {
-      const cur = document.documentElement.getAttribute("data-theme") || "light";
-      apply(cur === "dark" ? "light" : "dark");
-    });
-  }
-
   function initScanner() {
     const form = document.getElementById("live-scan-form");
     const input = document.getElementById("live-scan-url");
@@ -965,6 +970,11 @@
     const resultEl = document.getElementById("live-scan-result");
     const ghLink = document.getElementById("gh-deep-audit-link");
     const demoBtn = document.getElementById("load-interactive-demo");
+    const pasteToggle = document.getElementById("toggle-paste-html");
+    const pasteBox = document.getElementById("paste-html-box");
+    const pasteInput = document.getElementById("paste-html-input");
+    const pasteRunBtn = document.getElementById("paste-html-run");
+    const pasteSampleBtn = document.getElementById("paste-html-sample");
     if (!form || !input || !submitBtn || !statusEl || !resultEl) return;
 
     const updateGhLink = () => {
@@ -973,6 +983,63 @@
       ghLink.href = ghDeepAuditUrl(val && /^https?:\/\//i.test(val) ? val : val ? `https://${val}` : "");
     };
     input.addEventListener("input", updateGhLink);
+
+    if (pasteToggle && pasteBox) {
+      pasteToggle.addEventListener("click", () => {
+        const nextOpen = pasteBox.hidden;
+        pasteBox.hidden = !nextOpen;
+        pasteToggle.classList.toggle("active", nextOpen);
+        pasteToggle.setAttribute("aria-expanded", String(nextOpen));
+        if (nextOpen && pasteInput) pasteInput.focus();
+      });
+    }
+
+    if (pasteSampleBtn && pasteInput) {
+      pasteSampleBtn.addEventListener("click", () => {
+        pasteInput.value = `<!doctype html>
+<html lang="en">
+  <head>
+    <title>Acme Cloud | Deploy Postgres in 3 Seconds</title>
+    <meta name="description" content="Deploy managed Postgres databases in 3 seconds with automatic backups and zero cold starts." />
+    <link rel="canonical" href="https://acme.dev/" />
+    <meta property="og:title" content="Acme Cloud" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <h1>Deploy Postgres in 3 seconds.</h1>
+    <p>Trusted by 1,400 teams with 99.99% uptime. Start free in 30 seconds.</p>
+  </body>
+</html>`;
+        pasteInput.focus();
+      });
+    }
+
+    if (pasteRunBtn && pasteInput) {
+      pasteRunBtn.addEventListener("click", () => {
+        const rawHtml = pasteInput.value.trim();
+        if (!rawHtml) {
+          statusEl.hidden = false;
+          statusEl.className = "ls-status is-error";
+          statusEl.textContent = "Paste HTML markup first, or click Load Sample HTML.";
+          return;
+        }
+        statusEl.hidden = true;
+        const pipe = document.getElementById("live-scan-pipeline");
+        if (pipe) pipe.hidden = true;
+        let urlForScore = "https://pasted-page.example/";
+        try {
+          if (input.value.trim()) urlForScore = normalizeTargetUrl(input.value.trim());
+        } catch {
+          // keep fallback URL
+        }
+        const data = scoreHtmlContent(rawHtml, urlForScore, {
+          source: "pasted-html",
+          framework: "Pasted HTML",
+          latencyMs: 1,
+        });
+        renderResults(resultEl, data);
+      });
+    }
 
     async function executeScan(rawUrl) {
       let target;
@@ -1038,7 +1105,6 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
-    initThemeToggle();
     initWorkbenchModes();
     initScanner();
     initCopyGrader();

@@ -541,7 +541,7 @@ code {
 
 .handy-pill-btn.sky {
   background: var(--sky);
-  color: var(--sky-dark);
+  color: var(--accent-dark);
 }
 
 .handy-pill-btn.sky:hover {
@@ -932,7 +932,7 @@ code {
 .frame-open-link {
   font-size: 0.8rem;
   font-weight: 700;
-  color: var(--accent-dark);
+  color: var(--pass-ink);
   background: var(--accent-light);
   padding: 0.28rem 0.68rem;
   border-radius: 999px;
@@ -941,6 +941,7 @@ code {
 
 .frame-open-link:hover {
   background: var(--accent);
+  color: var(--accent-dark);
 }
 
 .preview-body {
@@ -1106,7 +1107,7 @@ code {
   font-family: var(--font-mono);
   font-size: 0.7rem;
   font-weight: 700;
-  color: var(--accent-dark);
+  color: var(--accent-rail);
 }
 
 .rw-item p {
@@ -1220,7 +1221,7 @@ code {
 
 .download-bar.sky {
   background: var(--sky);
-  color: var(--sky-dark);
+  color: var(--accent-dark);
 }
 
 .download-bar.sky:hover {
@@ -1312,7 +1313,7 @@ code {
 
 .eco-item:nth-child(even) .eco-circle {
   background: var(--accent-light);
-  color: var(--accent-dark);
+  color: var(--pass-ink);
 }
 
 .eco-item:hover .eco-circle {
@@ -1390,7 +1391,7 @@ code {
 .pill-good { background: var(--pass-bg); color: var(--pass-ink); }
 .pill-warn { background: var(--warn-bg); color: var(--warn-ink); }
 .pill-bad { background: var(--bad-bg); color: var(--bad-ink); }
-.pill-mint { background: var(--accent-light); color: var(--accent-dark); }
+.pill-mint { background: var(--accent-light); color: var(--pass-ink); }
 .pill-sky { background: var(--sky-light); color: var(--sky-dark); }
 
 .rules-filter {
@@ -1743,9 +1744,11 @@ details.faq-item p {
   border-color: var(--accent-50);
 }
 
-.ls-status.error {
+.ls-status.error,
+.ls-status.is-error {
   background: var(--bad-bg);
   color: var(--bad-ink);
+  border-color: rgba(153, 27, 27, 0.22);
 }
 
 .ls-result-shell {
@@ -1776,7 +1779,8 @@ details.faq-item p {
   align-items: flex-start;
 }
 
-.ls-gauge-box {
+.ls-gauge-box,
+.ls-gauge-wrap {
   position: relative;
   width: 108px;
   height: 108px;
@@ -1790,6 +1794,7 @@ details.faq-item p {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  pointer-events: none;
 }
 
 .ls-gauge-val strong {
@@ -2572,6 +2577,36 @@ details.faq-item p {
 .rubric-row-main strong {
   font-size: 0.88rem;
   line-height: 1.35;
+}
+
+.copy-score-col,
+.gen-output-col {
+  min-width: 0;
+}
+
+.copy-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.paste-html-box {
+  margin-top: 0.85rem;
+  padding: 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.paste-html-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
 }
 
 @media (max-width: 900px) {
